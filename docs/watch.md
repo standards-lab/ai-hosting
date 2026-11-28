@@ -280,7 +280,8 @@ and
 - **Evidence:** the spike's benchmark D: priority took interactive vision ahead of bulk's waiting
   requests but then shared the batch with bulk's 20 streams, and its median missed 10 s by 0.47 s
   (priority.md, "Benchmark D: priority on vision (evidence 6)"). This goal leaves the bound to the
-  bulk consumer; Bunrei's plan sets the number.
+  bulk consumer: Bunrei keeps at most 4 vision, 32 transcription, 4 extraction, and 4 embeddings
+  requests in flight per replica, set by its `bounds` block.
 - **Upstream:** #3350 adds a `concurrencyLimit` policy, in-flight requests per CEL key, accepted on
   routes, gateways, and `llm.policies`.
   - `upstream agentgateway/agentgateway#3350 = open` in-flight requests per CEL key.
