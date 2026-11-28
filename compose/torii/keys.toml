@@ -21,3 +21,8 @@ sha256 = "31d7c4504799b5b60ca5dfed76ba17fc98163d6bff0954d9cd33608b6cf4fc93"
 consumer = "mikoshi"
 class = "interactive"
 sha256 = "b5fa236b7d31f509874e051feef1c6f58ad8175d20b63d62a6f55646860c758b"
+
+[[keys]]
+consumer = "bunrei"
+class = "bulk"
+sha256 = "8048fd52a48188f56291495f253baf48036e7cea16d5d31e446bf309e0371f72"
