@@ -640,8 +640,9 @@ pages, with no preemption
 ([gateway-priority-vision](findings/gateway.md#gateway-priority-vision)). Holding interactive
 latency under bulk load needs a cap on bulk's concurrency. v1.7.0's only in-flight cap,
 `maxConcurrentRequests`, counts every request on a port, whatever its key, so the bulk consumer
-bounds its own concurrency, and Bunrei's plan sets the number
-([watch register](watch.md#agentgateway-concurrency-cap-per-key)).
+bounds its own concurrency ([watch register](watch.md#agentgateway-concurrency-cap-per-key)).
+Bunrei, the bulk key's consumer, keeps at most 4 vision, 32 transcription, 4 extraction, and 4
+embeddings requests in flight per replica, set by its configuration's `bounds` block.
 
 ## Other limits of v1.7.0
 
