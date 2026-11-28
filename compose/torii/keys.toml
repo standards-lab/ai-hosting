@@ -16,3 +16,8 @@ sha256 = "77a78b67f579cdbf1bfe2930c4be60899d94c58f580a3b3320ee3ff28763ac2a"
 consumer = "ai-hosting"
 class = "bulk"
 sha256 = "31d7c4504799b5b60ca5dfed76ba17fc98163d6bff0954d9cd33608b6cf4fc93"
+
+[[keys]]
+consumer = "mikoshi"
+class = "interactive"
+sha256 = "b5fa236b7d31f509874e051feef1c6f58ad8175d20b63d62a6f55646860c758b"
