@@ -9,9 +9,9 @@ document. A change it would make is a proposal in its report.
 
 1. Run [setup.md](setup.md), "Before a mode", with `survey`: the host, the rules, the inputs, and
    the probe.
-2. Read the host's last report, the newest in `.agent/state/upgrades/<host>/` from before this run, if
-   any. The report names what moved since it. An item the last report has no section for, such
-   as model security, reads the last 90 days.
+2. Read the host's last report, the newest in `.agent/state/upgrades/<host>/` from before this
+   run, if any. The report names what moved since it. An item the last report has no section
+   for, such as model security, reads the last 90 days.
 
 ## 2. Reconcile the probe with the descriptor
 
