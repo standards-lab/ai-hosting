@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# The check runs its five steps in order, each runnable alone: scripts/check/shellcheck.sh, every
-# tracked sh or bash script passes shellcheck; scripts/check/links.sh, every relative Markdown link
-# resolves; scripts/check/lints.sh, lint-context, lint-references, lint-secrets, lint-bench, and
-# lint-go-ai-profiles pass; scripts/check/profiles.sh, hosting profile validate passes on every
-# class profile; and scripts/check/tests.sh, every tests/*.test.sh passes. Every step runs even
-# when an earlier one fails, and the check exits 1 if any step fails. Reads no network and writes
-# nothing.
+# Runs the check's five steps in order, each a script under scripts/check/ that also runs
+# alone: the shellcheck, links, lints, profiles, and tests steps. Every step runs even when an
+# earlier one fails, and the check exits 1 if any did. Reads no network and writes nothing.
 set -uo pipefail
 
 fail=0

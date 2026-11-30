@@ -5,13 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.." || exit
 
 fail=0
-
-run_tests() {
-  local test
-  for test in tests/*.test.sh; do
-    bash "$test" || fail=1
-  done
-}
-
-run_tests
+for test in tests/*.test.sh; do
+  bash "$test" || fail=1
+done
 exit "$fail"

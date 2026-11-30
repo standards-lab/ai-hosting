@@ -4,7 +4,4 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit
 
-fail=0
-
-bin/hosting profile validate >/dev/null || fail=1
-exit "$fail"
+bin/hosting profile validate >/dev/null
