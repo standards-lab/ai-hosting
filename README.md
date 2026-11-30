@@ -42,7 +42,9 @@ runbook: [gb10](classes/gb10/runbook.md) and [strix-halo](classes/strix-halo/run
 gives the root steps a host needs first, the suite's install, and each row's commands.
 
 `mise run check` runs the shell tests under `tests/` and validates every class profile, among its
-other checks.
+other checks. `scripts/check.sh` runs its steps in order, each a script under `scripts/check/`:
+shellcheck, links, lints, profiles, and tests. Every step runs even after one fails, and the check
+fails if any did.
 
 ## The bench
 

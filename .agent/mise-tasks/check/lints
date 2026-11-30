@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run the check's lints step: lint-context, lint-references, lint-secrets, lint-bench, and lint-go-ai-profiles"
+# Runs scripts/check/lints.sh, one step of scripts/check.sh.
+set -euo pipefail
+exec scripts/check/lints.sh "$@"
