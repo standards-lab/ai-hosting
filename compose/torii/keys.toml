@@ -26,3 +26,8 @@ sha256 = "b5fa236b7d31f509874e051feef1c6f58ad8175d20b63d62a6f55646860c758b"
 consumer = "bunrei"
 class = "bulk"
 sha256 = "8048fd52a48188f56291495f253baf48036e7cea16d5d31e446bf309e0371f72"
+
+[[keys]]
+consumer = "capstone-data-intelligence"
+class = "bulk"
+sha256 = "ee328ed12f54d37b6360b4ad46f78bf9cef4a22e58e0545db95b47139d362e75"
