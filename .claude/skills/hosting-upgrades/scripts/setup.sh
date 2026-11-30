@@ -60,7 +60,7 @@ survey_rules() {
     "Bash(curl -s https://changelogs.ubuntu.com/*)" "Bash(curl -s https://ubuntu.com/*)" \
     "Bash(curl -s https://archlinux.org/*)" "Bash(curl -s https://www.nist.gov/*)" \
     "Bash(curl -s https://www.aisi.gov.uk/*)" "Bash(jq *)" \
-    "WebFetch" "WebSearch" "Edit(.state/upgrades/**)"
+    "WebFetch" "WebSearch" "Edit(.agent/state/upgrades/**)"
 }
 
 measure_rules() {

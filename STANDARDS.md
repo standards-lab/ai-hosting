@@ -32,5 +32,9 @@ ai-hosting holds no Go, so Go Elemental's pages don't apply.
   none.
 - `architecture/principles/development-secrets.md`: development-time secrets live in the
   repository's own committed, age-encrypted `fnox.toml`, each with a description.
+- `architecture/principles/agent-separation.md`: the agent area in `.agent/`, the agent profile in
+  `mise.agent.toml`, and `MISE_ENV=agent` in the Claude settings' `env`; the gateway's runtime
+  state (`.state/gateway/`) and the bench output (`.state/bench/`) stay in `.state/` as tool
+  output, apart from the agent's `.agent/state/`.
 - No tailnet identifier (MagicDNS suffix or address) is committed; hosts go by short name
   (`standards-lab/context/ai-hosting.md`).

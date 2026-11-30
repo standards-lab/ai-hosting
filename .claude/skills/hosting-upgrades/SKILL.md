@@ -1,6 +1,6 @@
 ---
 name: hosting-upgrades
-description: Evaluates upgrades to one ai-hosting host's vLLM rows, by the project's upgrade convention (docs/upgrades.md). Its survey mode probes the host over SSH, read-only and without root, reads the vLLM release and image currency, the watch register's upstream, each row's flags against vLLM's release notes since its measured_vllm, model candidates for each alias gated by docs/policy.md, and the state of model security (NIST CAISSI's and UK AISI's publications), and writes a timestamped report into the untracked .state/upgrades/ giving each item verify, take, hold, or skip; it changes nothing. Its measure mode takes the host's last survey through up to three passes (an engine move, a settings check, a candidate screen) through the bench cell runner, printing every host-changing command first, or prints the whole pass and runs none of it. Its setup mode prints the permission rules each mode needs, marked present or missing. Use when asked to survey a host, find what a host has fallen behind on, evaluate a vLLM release, a row's settings, or a replacement model, plan or print a measure, or set up the skill's permissions.
+description: Evaluates upgrades to one ai-hosting host's vLLM rows, by the project's upgrade convention (docs/upgrades.md). Its survey mode probes the host over SSH, read-only and without root, reads the vLLM release and image currency, the watch register's upstream, each row's flags against vLLM's release notes since its measured_vllm, model candidates for each alias gated by docs/policy.md, and the state of model security (NIST CAISSI's and UK AISI's publications), and writes a timestamped report into the untracked .agent/state/upgrades/ giving each item verify, take, hold, or skip; it changes nothing. Its measure mode takes the host's last survey through up to three passes (an engine move, a settings check, a candidate screen) through the bench cell runner, printing every host-changing command first, or prints the whole pass and runs none of it. Its setup mode prints the permission rules each mode needs, marked present or missing. Use when asked to survey a host, find what a host has fallen behind on, evaluate a vLLM release, a row's settings, or a replacement model, plan or print a measure, or set up the skill's permissions.
 argument-hint: setup | survey <host> | measure <host> [dry]
 ---
 
@@ -18,7 +18,7 @@ The first argument, `$0`, names the mode; the second, `$1`, the host.
 | Mode | Reads | Writes |
 |---|---|---|
 | `setup` | the descriptors and the settings | nothing |
-| `survey <host>` | the probe, currency, watch, release notes, model cards | `.state/upgrades/<host>/<UTC date>T<HHMM>Z.md` |
+| `survey <host>` | the probe, currency, watch, release notes, model cards | `.agent/state/upgrades/<host>/<UTC date>T<HHMM>Z.md` |
 | `measure <host>` | the last survey and bench cells | findings cells in `docs/findings/<purpose>.md` |
 | `measure <host> dry` | the last survey | nothing: it prints the pass |
 
@@ -70,7 +70,7 @@ answer as the architect's; it never invents one ([the policy](../../../docs/poli
   them.
 - **Fresh reads.** Every source is read in the run that cites it, with its URL and read time; no
   cache is kept.
-- **Scratch files** go under `.state/upgrades/<host>/scratch/<timestamp>/`, the run's own
+- **Scratch files** go under `.agent/state/upgrades/<host>/scratch/<timestamp>/`, the run's own
   timestamp as its report names it, never a directory another run shares.
 - **Pauses.** A run stops and asks when a permission rule `setup.sh` prints is missing, the probe
   contradicts the descriptor, two sources disagree on a verdict, a policy value is missing, the

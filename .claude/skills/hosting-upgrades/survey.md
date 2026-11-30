@@ -9,7 +9,7 @@ document. A change it would make is a proposal in its report.
 
 1. Run [setup.md](setup.md), "Before a mode", with `survey`: the host, the rules, the inputs, and
    the probe.
-2. Read the host's last report, the newest in `.state/upgrades/<host>/` from before this run, if
+2. Read the host's last report, the newest in `.agent/state/upgrades/<host>/` from before this run, if
    any. The report names what moved since it. An item the last report has no section for, such
    as model security, reads the last 90 days.
 
@@ -50,10 +50,10 @@ rollback; one with none is hold.
    by rendering the served row at `origin/main` in a temporary worktree:
 
    ```sh
-   git worktree add --detach .state/upgrades/<host>/scratch/<timestamp>/main origin/main
-   (cd .state/upgrades/<host>/scratch/<timestamp>/main &&
+   git worktree add --detach .agent/state/upgrades/<host>/scratch/<timestamp>/main origin/main
+   (cd .agent/state/upgrades/<host>/scratch/<timestamp>/main &&
      HOSTING_CLASS=<class> bin/hosting profile render <alias>)
-   git worktree remove .state/upgrades/<host>/scratch/<timestamp>/main
+   git worktree remove .agent/state/upgrades/<host>/scratch/<timestamp>/main
    ```
 
    It is unchanged when the serve arguments the render prints after the image equal the running
@@ -125,7 +125,7 @@ that risks serving first.
 
 ## 4. Write the report
 
-Write `.state/upgrades/<host>/<UTC date>T<HHMM>Z.md`, the run's start in UTC, such as
+Write `.agent/state/upgrades/<host>/<UTC date>T<HHMM>Z.md`, the run's start in UTC, such as
 `2026-11-25T2012Z.md`, so a later run the same day never replaces it. Its shape:
 
 ```markdown

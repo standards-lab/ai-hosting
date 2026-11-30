@@ -28,7 +28,7 @@ before it reads a settings file. It writes no settings file; the architect adds 
 | `Bash(gh search issues *)`, `Bash(gh search prs *)`, `Bash(gh issue view *)`, `Bash(gh pr view *)` | both | vLLM's tracker |
 | `Bash(curl -s https://<site>/*)` for `huggingface.co`, `hub.docker.com`, `raw.githubusercontent.com`, `changelogs.ubuntu.com`, `ubuntu.com`, `archlinux.org`, `www.nist.gov`, and `www.aisi.gov.uk`; `Bash(jq *)` | both | JSON and raw files: the Hub's API, Docker Hub's tags, vLLM's files at a tag, the distributions' package notes, and CAISSI's and UK AISI's publications ([sources.md](sources.md#reading-a-source)) |
 | `WebFetch`, `WebSearch` | both | model cards, publishers' documents, and what the list doesn't hold |
-| `Edit(.state/upgrades/**)` | both | the survey report |
+| `Edit(.agent/state/upgrades/**)` | both | the survey report |
 | `Bash(tailscale ping -c 1 <short name>)`, one per descriptor, or the given host's | measure | the direct path a cell needs ([bench/README.md](../../../bench/README.md#running-a-cell)) |
 | `Edit(docs/findings/**)` | measure | the findings cells |
 
