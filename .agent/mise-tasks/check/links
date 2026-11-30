@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run the check's links step over every relative Markdown link"
+# Runs scripts/check/links.sh, one step of scripts/check.sh.
+set -euo pipefail
+exec scripts/check/links.sh "$@"

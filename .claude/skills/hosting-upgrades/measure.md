@@ -14,8 +14,9 @@ creates and pushes no branch, and writes no finding.
 ## 1. Before the measure
 
 1. Run [setup.md](setup.md), "Before a mode", with `measure`.
-2. **The last survey**: the newest `.state/upgrades/<host>/<UTC date>T<HHMM>Z.md`. With none, stop:
-   "No survey for `<host>`; run `/hosting-upgrades survey <host>` first." Name the report.
+2. **The last survey**: the newest `.agent/state/upgrades/<host>/<UTC date>T<HHMM>Z.md`. With
+   none, stop: "No survey for `<host>`; run `/hosting-upgrades survey <host>` first." Name the
+   report.
 3. **What moved.** Compare the probe with the report's: the clone's commit and branch, each row's
    image and arguments, a pending update now applied. A change that would alter an item's verdict
    is a pause.

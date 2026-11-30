@@ -248,14 +248,14 @@ update: libudev1/noble-updates 255.4-1ubuntu8.19 arm64 [upgradable from: 255.4-1
 
 test_setup_marks_rules_present_by_exact_prefix_glob_and_bare_tool() {
   copy_skill
-  allow settings.json "Bash(mise run:*)" "Edit(.state/**)"
+  allow settings.json "Bash(mise run:*)" "Edit(.agent/state/**)"
   allow settings.local.json "WebFetch" "Bash(gh release view *)" \
     "Bash(.claude/skills/hosting-upgrades/scripts/probe.sh gb10-1)"
   setup survey
   assert_equal status "$status" 0
   assert_contains stdout "$out" "Survey's rules: 6 of 25 present."
   assert_contains stdout "$out" '  present  "Bash(mise run currency)"  granted in .claude/settings.json: "Bash(mise run:*)"'
-  assert_contains stdout "$out" '  present  "Edit(.state/upgrades/**)"  granted in .claude/settings.json: "Edit(.state/**)"'
+  assert_contains stdout "$out" '  present  "Edit(.agent/state/upgrades/**)"  granted in .claude/settings.json: "Edit(.agent/state/**)"'
   assert_contains stdout "$out" '  present  "WebFetch"  granted in .claude/settings.local.json: "WebFetch"'
   assert_contains stdout "$out" '  present  "Bash(gh release view *)"'
   assert_contains stdout "$out" '  present  "Bash(.claude/skills/hosting-upgrades/scripts/probe.sh gb10-1)"'

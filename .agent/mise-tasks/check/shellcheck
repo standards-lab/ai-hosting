@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run the check's shellcheck step over every tracked sh or bash script"
+# Runs scripts/check/shellcheck.sh, one step of scripts/check.sh.
+set -euo pipefail
+exec scripts/check/shellcheck.sh "$@"

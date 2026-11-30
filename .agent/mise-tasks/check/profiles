@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run the check's profiles step, hosting profile validate on every class profile"
+# Runs scripts/check/profiles.sh, one step of scripts/check.sh.
+set -euo pipefail
+exec scripts/check/profiles.sh "$@"

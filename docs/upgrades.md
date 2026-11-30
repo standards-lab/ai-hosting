@@ -54,11 +54,12 @@ changes, with the profile's value beside it.
 
 ### Where survey reports go
 
-Each survey writes one report, `.state/upgrades/<host>/<UTC date>T<HHMM>Z.md`, in the clone it
-runs from, so no later run replaces it. `.state/` is untracked, so a report is never committed:
-it is host state, read by the next survey and the next measure. What a report settles reaches the
-repository only as a findings cell or an accepted proposal. The watch register holds what blocks a
-row from an upgrade, each entry with its upstream state, so there is no separate blocker register.
+Each survey writes one report, `.agent/state/upgrades/<host>/<UTC date>T<HHMM>Z.md`, in the
+clone it runs from, so no later run replaces it. `.agent/state/` is untracked, so a report is
+never committed: it is host state, read by the next survey and the next measure. What a report
+settles reaches the repository only as a findings cell or an accepted proposal. The watch register
+holds what blocks a row from an upgrade, each entry with its upstream state, so there is no
+separate blocker register.
 
 ## What triggers a measure
 

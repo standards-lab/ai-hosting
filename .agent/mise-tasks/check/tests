@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run the check's tests step, every tests/*.test.sh"
+# Runs scripts/check/tests.sh, one step of scripts/check.sh.
+set -euo pipefail
+exec scripts/check/tests.sh "$@"
