@@ -547,6 +547,43 @@ answered 200 with `OnceUpgradeIsAvailable`, but GETs went on reading `NoAutoUpgr
 sent again, answered the same, and the GET read `OnceUpgradeIsAvailable` about 14 minutes later,
 the tier still `Free Tier`. A read right after the PATCH doesn't show it.
 
+**The frontier budget.** The subscription runs on a Visual Studio credit with a spending limit:
+spend that reaches it disables every deployment for the rest of the month, the overflow included,
+and gpt-5.2's output costs $14 per 1M tokens. `gateway-overflow` covers the whole group and can't
+tell the frontier model's spend from the overflow's, so `frontier`, $20 a month on the same group,
+alerts the same owners and address at 100% of actual spend on gpt-5.2's three GlobalStandard
+meters alone; gpt-5-mini's spend, under the same product, stays out. The budget filters on the
+`ResourceGuid` dimension, which carries the meter ID: the API stores any dimension name without
+checking it, and the group's Cost Management dimensions list no `MeterId`, while a cost query
+grouped by `Meter` and `ResourceGuid` paired each meter's name with its ID on prices.azure.com. The
+IDs are those of `GPT 5.2 inp Gl 1M Tokens`, `GPT 5.2 opt Gl 1M Tokens`, and
+`GPT 5.2 cd inp Gl 1M Tokens`. It was put on 2026-12-04 from the same `az`, as `gateway-overflow`
+was:
+
+```sh
+az rest --method put \
+  --url "https://management.azure.com/subscriptions/<subscription>/resourceGroups/<group>/providers/Microsoft.Consumption/budgets/frontier?api-version=2023-11-01" \
+  --body @budget.json
+```
+
+with `budget.json`:
+
+```json
+{"properties": {"category": "Cost", "amount": 20, "timeGrain": "Monthly",
+  "timePeriod": {"startDate": "2026-12-01T00:00:00Z", "endDate": "2036-11-30T00:00:00Z"},
+  "filter": {"dimensions": {"name": "ResourceGuid", "operator": "In",
+    "values": ["51939794-a203-55a3-9b6e-98876279ec33", "77a42d90-dbe2-5e8c-b378-bbcc7d890ed8",
+      "b62afd39-8449-547a-abd6-004e1c5bef23"]}},
+  "notifications": {
+    "actual-100": {"enabled": true, "operator": "GreaterThanOrEqualTo", "threshold": 100,
+      "thresholdType": "Actual", "contactEmails": ["<email>"], "contactRoles": ["Owner"]}}}}
+```
+
+It answered the budget `frontier`, amount 20, `Monthly` from 2026-12-01, with the filter and the
+one notification. `az rest --method get` on each budget then read `gateway-overflow` at 50 with its
+three notifications and no filter, and `frontier` at 20 with its filter and notification, each at
+a current spend of 0.
+
 ## Secrets and Postgres
 
 The rendered config holds no secret, and neither does any file the render writes.
