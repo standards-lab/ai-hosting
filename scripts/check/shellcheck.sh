@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.." || exit
 
 scripts=()
 while IFS= read -r -d '' file; do
-  if head -n 1 "$file" | grep -Eq '^#!.*\b(ba)?sh\b'; then
+  if grep -Eq '^#!.*\b(ba)?sh\b' < <(head -n 1 "$file"); then
     scripts+=("$file")
   fi
 done < <(git ls-files -z)

@@ -220,7 +220,7 @@ hosting_observe_status() {
     fi
   done <<<"$rows"
   for alias in $(hosting_record); do
-    if ! cut -f 1 <<<"$rows" | grep -qx -- "$alias"; then
+    if ! grep -qx -- "$alias" < <(cut -f 1 <<<"$rows"); then
       printf '%-12s %-20s %-10s %-10s %s\n' "$alias" - none - -
       fail=1
     fi

@@ -17,7 +17,7 @@ hosting_profile_path() {
 hosting_yq() {
   local candidate
   for candidate in $(type -ap yq); do
-    if "$candidate" --version 2>/dev/null | grep -q 'mikefarah/yq'; then
+    if grep -q 'mikefarah/yq' < <("$candidate" --version 2>/dev/null); then
       "$candidate" "$@"
       return
     fi
