@@ -348,6 +348,10 @@ down (behaviors 7, 8)").
 | vision | `gpt-5-mini` 2025-08-07, GlobalStandard | 41 | globally | Chat Completions and Responses; Messages translated to Responses |
 | audio | `gpt-audio-mini` 2025-12-15, GlobalStandard | 30 | globally | Chat Completions, only with audio in or out |
 | embedding | none | | | |
+| frontier | `gpt-5.2` 2025-12-11, GlobalStandard | 3,000 | globally | not yet routed |
+
+- **Frontier is not yet routed.** The account's `gpt-5.2` deployment backs no row and no route
+  yet ([Capacity and cloud spend](#capacity-and-cloud-spend), "The frontier deployment").
 
 - **Embedding has no cloud fallback.** A cloud model's vectors are in another space, so nothing
   the row indexed may be searched with them. The route has no Azure group and routes only to the
@@ -472,6 +476,7 @@ admits the request. Azure's request limit, one a minute per unit for agent and v
 | agent | 12.89 turns a minute at 12 sessions, 110.03 output tokens a second of 512-token turns ([agent-noise](findings/agent.md#agent-noise)) | 9,728 prompt on average over a session's four turns, 8,192 to 11,264, plus 512 ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent)) | 132,035 | 133 |
 | vision | 13.40 pages a minute at 32 streams ([dense-1120-high](findings/vision.md#dense-1120-high)) | about 956 prompt plus 2,048 ([gateway-overflow-vision](findings/gateway.md#gateway-overflow-vision)) | 40,254 | 41 |
 | audio | 2.133 windows a second, 128 a minute, at 48 streams ([audio-real-30s](findings/audio.md#audio-real-30s)) | about 368 prompt plus 512 ([gateway-overflow-audio](findings/gateway.md#gateway-overflow-audio)) | 112,600 | 30, the region's quota |
+| frontier | no row: `gpt-5.2`, not yet routed, sized below ("The frontier deployment") | | 3,000,000 | 3,000, the subscription's full quota |
 
 The commands, on 2026-11-26 from the same `az`:
 
@@ -504,6 +509,43 @@ az cognitiveservices account deployment delete --name <account> --resource-group
 
 The command printed nothing and exited 0; `az cognitiveservices account deployment list` then
 listed `gpt-oss-120b`, `gpt-5-mini`, and `gpt-audio-mini` alone.
+
+**The frontier deployment.** `gpt-5.2` backs Torii's `frontier` alias, which torii-frontier adds;
+until then no route names it. It has no row whose peak could size it, so it takes the
+subscription's full gpt-5.2 GlobalStandard quota. The commands ran on 2026-12-04 from the same
+`az`. `az cognitiveservices usage list --location eastus2` first read
+`OpenAI.GlobalStandard.gpt-5.2` at a limit of 3,000 with 0 used; then:
+
+```sh
+az cognitiveservices account deployment create --name <account> --resource-group <group> \
+  --deployment-name gpt-5.2 --model-format OpenAI --model-name gpt-5.2 \
+  --model-version 2025-12-11 --sku-name GlobalStandard --sku-capacity 3000
+```
+
+It answered `provisioningState` `Succeeded`, at capacity 3,000, with a token limit of 3,000,000 a
+minute and a request limit of 30,000 a minute. `deployment list` then listed `gpt-oss-120b` at 133,
+`gpt-5-mini` at 41, and `gpt-audio-mini` at 30, unchanged, beside it, and the usage list read the
+quota at 3,000 of 3,000 used.
+
+**The quota tier.** The subscription sits in Azure's Free quota tier, where gpt-5.2 on
+GlobalStandard is the only frontier model with quota; gpt-5.4 and later have none. Its tier policy
+read `NoAutoUpgrade`, which keeps it there, so the policy is set to `OnceUpgradeIsAvailable`, the
+only route out, under which Azure upgrades the tier once an upgrade is available. The resource is
+`Microsoft.CognitiveServices/quotaTiers/default` at subscription scope, read and set with `az rest`
+at api-version 2026-11-01, the latest stable one the API listed:
+
+```sh
+az rest --method get \
+  --url "https://management.azure.com/subscriptions/<subscription>/providers/Microsoft.CognitiveServices/quotaTiers/default?api-version=2026-11-01"
+az rest --method patch \
+  --url "https://management.azure.com/subscriptions/<subscription>/providers/Microsoft.CognitiveServices/quotaTiers/default?api-version=2026-11-01" \
+  --body '{"properties": {"tierUpgradePolicy": "OnceUpgradeIsAvailable"}}'
+```
+
+The GET answered `currentTierName` `Free Tier` and `tierUpgradePolicy` `NoAutoUpgrade`. The PATCH
+answered 200 with `OnceUpgradeIsAvailable`, but GETs went on reading `NoAutoUpgrade`; the PATCH,
+sent again, answered the same, and the GET read `OnceUpgradeIsAvailable` about 14 minutes later,
+the tier still `Free Tier`. A read right after the PATCH doesn't show it.
 
 ## Secrets and Postgres
 
