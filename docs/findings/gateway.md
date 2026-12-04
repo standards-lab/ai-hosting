@@ -746,11 +746,13 @@ done
 ```
 
 The bodies, built with jq; `W` and `T` are two Chat Completions tools, `RW` and `RT` the same two
-in the Responses shape, with `"strict":true`:
+in the Responses shape:
 
 ```sh
 W='{"type":"function","function":{"name":"get_weather","description":"Current weather for a city.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}}'
 T='{"type":"function","function":{"name":"get_time","description":"Current local time in a city.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}}'
+RW='{"type":"function","name":"get_weather","description":"Current weather for a city.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false},"strict":true}'
+RT='{"type":"function","name":"get_time","description":"Current local time in a city.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false},"strict":true}'
 hi='{model:"gpt-5.2",max_completion_tokens:64,messages:[{role:"user",content:"Say hi in three words."}]}'
 jq -nc "$hi" >chat-plain.json
 jq -nc --argjson w "$W" '{model:"gpt-5.2",max_completion_tokens:200,tools:[$w],tool_choice:"required",messages:[{role:"user",content:"Hello there."}]}' >chat-required.json
@@ -759,16 +761,15 @@ jq -nc --argjson w "$W" '{model:"gpt-5.2",max_completion_tokens:300,tools:[$w],p
 jq -nc '{model:"gpt-5.2",max_completion_tokens:16,messages:[{role:"user",content:"Write a short paragraph about lighthouses."}]}' >chat-length.json
 jq -nc '{model:"gpt-5.2",max_completion_tokens:64,stream:true,stream_options:{include_usage:true},messages:[{role:"user",content:"Say hi in three words."}]}' >chat-stream.json
 jq -nc '{model:"gpt-5.2",max_output_tokens:64,input:"Say hi in three words."}' >resp-plain.json
+jq -nc --argjson w "$RW" '{model:"gpt-5.2",max_output_tokens:300,store:false,reasoning:{effort:"low",summary:"auto"},include:["reasoning.encrypted_content"],tools:[$w],tool_choice:"required",input:[{role:"user",content:"Should I take an umbrella in Bergen today?"}]}' >resp-required.json
 jq -nc --argjson w "$RW" '{model:"gpt-5.2",max_output_tokens:400,store:false,reasoning:{effort:"medium",summary:"auto"},include:["reasoning.encrypted_content"],tools:[$w],tool_choice:"required",input:[{role:"user",content:"I land in one of Bergen, Oslo, or Tromso tomorrow: whichever of the three is furthest north. Check its weather."}]}' >resp-reasoning.json
 jq -nc --argjson w "$RW" --argjson t "$RT" '{model:"gpt-5.2",max_output_tokens:200,store:false,tools:[$w,$t],tool_choice:{type:"function",name:"get_time"},input:"What is the weather in Oslo?"}' >resp-named.json
 jq -nc --argjson w "$RW" '{model:"gpt-5.2",max_output_tokens:300,store:false,tools:[$w],parallel_tool_calls:true,input:"What is the weather in Paris and in Tokyo?"}' >resp-parallel.json
 jq -nc '{model:"gpt-5.2",max_output_tokens:16,store:false,input:"Write a short paragraph about lighthouses."}' >resp-length.json
 ```
 
-`resp-required.json` is `resp-reasoning.json` at effort `low`, `max_output_tokens` 300, with the
-input "Should I take an umbrella in Bergen today?". The follow-up sends back the reply's output
-items, its reasoning item with its encrypted content and its function call, after the user's
-message, with the call's output, and lets the model choose:
+The follow-up sends back the reply's output items, its reasoning item with its encrypted content
+and its function call, after the user's message, with the call's output, and lets the model choose:
 
 ```sh
 jq -c --slurpfile r out/resp-reasoning.body '.tool_choice="auto" | .input += $r[0].output +
@@ -776,8 +777,8 @@ jq -c --slurpfile r out/resp-reasoning.body '.tool_choice="auto" | .input += $r[
     output:"{\"temp_c\":-4,\"conditions\":\"snow showers\"}"}]' resp-reasoning.json >resp-followup.json
 ```
 
-Each field test is `chat-plain.json` with one change, and `resp-sampling-low.json` is
-`resp-plain.json` with `store` false, `reasoning` `{"effort":"low"}`, and `temperature` 0.7:
+Each field test is `chat-plain.json` or `resp-plain.json` with one change; these build the bodies
+as sent field for field, their keys in another order:
 
 ```sh
 jq -c 'del(.max_completion_tokens) | .max_tokens=64' chat-plain.json >chat-max_tokens.json
@@ -789,6 +790,7 @@ jq -c '.top_k=20' chat-plain.json >chat-top_k.json
 jq -c '.ignore_eos=true' chat-plain.json >chat-ignore_eos.json
 jq -c '.chat_template_kwargs={enable_thinking:false}' chat-plain.json >chat-chat_template_kwargs.json
 jq -c '.stream=true | .stream_options={include_usage:true,continuous_usage_stats:true}' chat-plain.json >chat-continuous_usage_stats.json
+jq -c '.store=false | .reasoning={effort:"low"} | .temperature=0.7' resp-plain.json >resp-sampling-low.json
 ```
 
 The behaviors, each a 200; tokens are prompt, completion, and of those reasoning, from the reply's
