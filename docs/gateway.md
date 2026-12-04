@@ -348,7 +348,7 @@ down (behaviors 7, 8)").
 | vision | `gpt-5-mini` 2025-08-07, GlobalStandard | 41 | globally | Chat Completions and Responses; Messages translated to Responses |
 | audio | `gpt-audio-mini` 2025-12-15, GlobalStandard | 30 | globally | Chat Completions, only with audio in or out |
 | embedding | none | | | |
-| frontier | `gpt-5.2` 2025-12-11, GlobalStandard | 3,000 | globally | not yet routed |
+| frontier | `gpt-5.2` 2025-12-11, GlobalStandard | 3,000 | globally | not yet routed; Chat Completions and Responses answer natively ([foundry-frontier-direct](findings/gateway.md#foundry-frontier-direct)) |
 
 - **Frontier is not yet routed.** The account's `gpt-5.2` deployment backs no row and no route
   yet ([Capacity and cloud spend](#capacity-and-cloud-spend), "The frontier deployment").
