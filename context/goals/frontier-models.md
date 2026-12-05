@@ -21,8 +21,8 @@ existing account already serves OpenAI-format deployments at its `/openai/v1` en
 host gpt-5.2 with no recreation and no project. ai-hosting also trails on several tool pins.
 
 **Behaviors**
-1. ai-hosting's currency command reports only held items: python, held for the bench, and
-   agentgateway v1.7.0, held for torii-frontier, which takes v1.8.1 as its first slice.
+1. ai-hosting's currency command reports only one held item: agentgateway v1.7.0, held for
+   torii-frontier, which takes v1.8.1 as its first slice. The bench runs on python 3.15.2.
 2. The Foundry account holds a `gpt-5.2` deployment: version 2025-12-11, GlobalStandard, at the
    subscription's full quota of 3,000 units (3M tokens and 30,000 requests a minute), with
    `provisioningState` `Succeeded`. It sits beside the unchanged `gpt-oss-120b` (133),
@@ -55,7 +55,8 @@ host gpt-5.2 with no recreation and no project. ai-hosting also trails on severa
    shellcheck to 0.12.0, uv to 0.13.13, claude-plugins (marathon) to 0.26.0, mteb to 2.27.36,
    and mise-action to v5.5.0.
    - Add a HOLDS line for agentgateway v1.7.0 that names v1.8.1 and torii-frontier.
-   - Keep the python hold with its reason updated: torchcodec 1.0.0 has no cp315 wheel.
+   - Move python to 3.15.2 and drop its hold: torchcodec 1.0.0 ships version-independent
+     wheels, so the hold's reason no longer stands.
    - Done when currency reports only held items and the check passes, with any SC2337 finding
      fixed.
 2. **The quota tier and the deployment.** Switch the tier policy and deploy `gpt-5.2` at 3,000
@@ -81,26 +82,24 @@ releases no tag.
 
 ## Progress
 
-slices 0/4 committed · standards — · spec — · editor —
+slices 4/4 committed · standards ✓ · spec ✓ (1 gap closed) · editor ✓
+- escalation, slice 1: python hold's torchcodec reason is false (1.0.0 ships py3-none wheels);
+  move python to 3.15.2? yes, with an offline smoke test; the hold returns if it fails
 
 ## Decisions
 
-- setup: the Foundry account is recreated only if it can't host the frontier deployments or a project-based resource changes what Torii reaches; idle pay-per-token deployments cost nothing, so wiping saves no spend.
-- setup: Claude is excluded unless its Azure Marketplace billing is permitted on the subscription, since Marketplace charges bypass the Azure credits.
-- setup: the overflow for agent, vision, and audio and the $50 `gateway-overflow` budget stay intact through any move.
+- setup: Claude is excluded unless its Azure Marketplace billing is permitted on the
+  subscription, since Marketplace charges bypass the Azure credits.
 - foundry-account: kept the existing Foundry account, with no recreation and no project. It hosts gpt-5.2
   on `/openai/v1`, and quota belongs to the subscription, so a new account gains nothing.
-- foundry-account: `frontier` is gpt-5.2 2025-12-11 GlobalStandard, deployed as `gpt-5.2` at the
-  full 3,000-unit quota. It's the only frontier model with quota, since the subscription is in
-  the Free quota tier. Swap to gpt-5.4 or later when quota appears, before 2027-06-08.
+- foundry-account: `frontier` is gpt-5.2, the only frontier model with quota in the Free quota
+  tier. Swap to gpt-5.4 or later when quota appears, before gpt-5.2 retires on 2027-06-08.
 - foundry-account: rejected a Pay-As-You-Go subscription for frontier models, because the $50
   Visual Studio credit can't pay for one.
-- foundry-account: the quota tier policy is `OnceUpgradeIsAvailable`, the only route out of the
-  Free tier.
-- foundry-account: frontier spend alerts through the `frontier` budget, $20 on gpt-5.2's meters;
-  `gateway-overflow` stays at $50.
 - foundry-account: held agentgateway at v1.7.0. v1.8.1 changes retry buffering and default-user
   attribution, and becomes torii-frontier's first slice.
+- foundry-account: lifted the python hold; python 3.15.2 runs the bench (torchcodec 1.0.0 ships
+  version-independent wheels).
 - re-key: all six `fnox.toml` move to post-quantum age recipients together once fnox 1.52.0 is
   released. This is a frontier-models task before torii-frontier.
 - re-key: every value exposed in history is rotated once, after the post-quantum re-key.
@@ -128,5 +127,9 @@ slices 0/4 committed · standards — · spec — · editor —
 - standards-lab: a roadmap note to swap `frontier` to gpt-5.4 or later once the subscription's
   quota allows, before gpt-5.2 retires on 2027-06-08.
 - standards-lab: `shared-secrets-lint` shrinks to web-components' comment-width step.
+- standards-lab · retro: STANDARDS.md says a held pin carries its reason beside it, but currency
+  reads holds only from `mise.bench.toml`'s `HOLDS`, so the agentgateway hold's reason sits away
+  from `compose/torii/Dockerfile`. Decide whether the Dockerfile gains a See line, the standard
+  is reworded, or `HOLDS` moves to `mise.toml`.
 - architecture: the development-secrets principle covers post-quantum keys, the secrets tool, the
   X25519 lint rule, and the tool-run backup procedure. These land with the re-key task.

@@ -348,10 +348,11 @@ down (behaviors 7, 8)").
 | vision | `gpt-5-mini` 2025-08-07, GlobalStandard | 41 | globally | Chat Completions and Responses; Messages translated to Responses |
 | audio | `gpt-audio-mini` 2025-12-15, GlobalStandard | 30 | globally | Chat Completions, only with audio in or out |
 | embedding | none | | | |
-| frontier | `gpt-5.2` 2025-12-11, GlobalStandard | 3,000 | globally | not yet routed; Chat Completions and Responses answer natively ([foundry-frontier-direct](findings/gateway.md#foundry-frontier-direct)) |
+| frontier | `gpt-5.2` 2025-12-11, GlobalStandard | 3,000 | globally | Chat Completions and Responses, each answered natively ([foundry-frontier-direct](findings/gateway.md#foundry-frontier-direct)) |
 
-- **Frontier is not yet routed.** The account's `gpt-5.2` deployment backs no row and no route
-  yet ([Capacity and cloud spend](#capacity-and-cloud-spend), "The frontier deployment").
+The `frontier` deployment, `gpt-5.2`, backs no row and is not yet routed: torii-frontier adds
+Torii's `frontier` alias for it ([Capacity and cloud spend](#capacity-and-cloud-spend), "The
+frontier deployment").
 
 - **Embedding has no cloud fallback.** A cloud model's vectors are in another space, so nothing
   the row indexed may be searched with them. The route has no Azure group and routes only to the
@@ -476,7 +477,7 @@ admits the request. Azure's request limit, one a minute per unit for agent and v
 | agent | 12.89 turns a minute at 12 sessions, 110.03 output tokens a second of 512-token turns ([agent-noise](findings/agent.md#agent-noise)) | 9,728 prompt on average over a session's four turns, 8,192 to 11,264, plus 512 ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent)) | 132,035 | 133 |
 | vision | 13.40 pages a minute at 32 streams ([dense-1120-high](findings/vision.md#dense-1120-high)) | about 956 prompt plus 2,048 ([gateway-overflow-vision](findings/gateway.md#gateway-overflow-vision)) | 40,254 | 41 |
 | audio | 2.133 windows a second, 128 a minute, at 48 streams ([audio-real-30s](findings/audio.md#audio-real-30s)) | about 368 prompt plus 512 ([gateway-overflow-audio](findings/gateway.md#gateway-overflow-audio)) | 112,600 | 30, the region's quota |
-| frontier | no row: `gpt-5.2`, not yet routed, sized below ("The frontier deployment") | | 3,000,000 | 3,000, the subscription's full quota |
+| frontier | none, since no row backs it ([Overflow](#overflow)); sized below ("The frontier deployment") | | 3,000,000 | 3,000, the subscription's full quota |
 
 The commands, on 2026-11-26 from the same `az`:
 
@@ -510,10 +511,9 @@ az cognitiveservices account deployment delete --name <account> --resource-group
 The command printed nothing and exited 0; `az cognitiveservices account deployment list` then
 listed `gpt-oss-120b`, `gpt-5-mini`, and `gpt-audio-mini` alone.
 
-**The frontier deployment.** `gpt-5.2` backs Torii's `frontier` alias, which torii-frontier adds;
-until then no route names it. It has no row whose peak could size it, so it takes the
-subscription's full gpt-5.2 GlobalStandard quota. The commands ran on 2026-12-04 from the same
-`az`. `az cognitiveservices usage list --location eastus2` first read
+**The frontier deployment.** `gpt-5.2` is for Torii's planned `frontier` alias
+([Overflow](#overflow)). It has no row whose peak could size it, so it takes the subscription's
+full gpt-5.2 GlobalStandard quota. The commands ran on 2026-12-04 from the same `az`. `az cognitiveservices usage list --location eastus2` first read
 `OpenAI.GlobalStandard.gpt-5.2` at a limit of 3,000 with 0 used; then:
 
 ```sh

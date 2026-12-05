@@ -725,13 +725,13 @@ held its last value until Mimir's staleness window passed, and was gone at 13:36
 
 ## foundry-frontier-direct
 
-What the Foundry account's `gpt-5.2` deployment, which backs no route yet, does with the requests
-Torii's `frontier` alias will send it, read directly from the account's `/openai/v1` endpoint, the
-base each Azure provider uses ([the gateway document](../gateway.md#overflow)), not through the
-gateway. 23 requests ran from the laptop from 2026-12-04T23:40:28Z to 23:41:18Z. The key and the
-account name were read with `fnox get`, in ai-hosting, into shell variables, and the key reached
-curl on its standard input. The runner, `send.sh`, as run, its scratch directory dropped from the
-paths:
+What the Foundry account's `gpt-5.2` deployment does with the requests Torii's `frontier` alias
+will send it; the deployment backs no route yet. The requests went directly to the account's
+`/openai/v1` endpoint, the base each Azure provider uses
+([the gateway document](../gateway.md#overflow)), not through the gateway. 23 requests ran from
+the laptop from 2026-12-04T23:40:28Z to 23:41:18Z. The key and the account name were read with
+`fnox get`, in ai-hosting, into shell variables, and the key reached curl on its standard input.
+The runner, `send.sh`, as run, with its scratch directory dropped from the paths:
 
 ```sh
 AZURE_FOUNDRY_KEY=$(fnox get AZURE_FOUNDRY_KEY)
@@ -768,8 +768,9 @@ jq -nc --argjson w "$RW" '{model:"gpt-5.2",max_output_tokens:300,store:false,too
 jq -nc '{model:"gpt-5.2",max_output_tokens:16,store:false,input:"Write a short paragraph about lighthouses."}' >resp-length.json
 ```
 
-The follow-up sends back the reply's output items, its reasoning item with its encrypted content
-and its function call, after the user's message, with the call's output, and lets the model choose:
+The follow-up appends to the user's message the reply's output items (its reasoning item, with
+the encrypted content, and its function call) and the call's output, and sets `tool_choice` to
+`auto`:
 
 ```sh
 jq -c --slurpfile r out/resp-reasoning.body '.tool_choice="auto" | .input += $r[0].output +
@@ -777,8 +778,8 @@ jq -c --slurpfile r out/resp-reasoning.body '.tool_choice="auto" | .input += $r[
     output:"{\"temp_c\":-4,\"conditions\":\"snow showers\"}"}]' resp-reasoning.json >resp-followup.json
 ```
 
-Each field test is `chat-plain.json` or `resp-plain.json` with one change; these build the bodies
-as sent field for field, their keys in another order:
+Each field test is `chat-plain.json` or `resp-plain.json` with one change. These commands build
+bodies identical field for field to those sent, with the keys in another order:
 
 ```sh
 jq -c 'del(.max_completion_tokens) | .max_tokens=64' chat-plain.json >chat-max_tokens.json
@@ -793,8 +794,8 @@ jq -c '.stream=true | .stream_options={include_usage:true,continuous_usage_stats
 jq -c '.store=false | .reasoning={effort:"low"} | .temperature=0.7' resp-plain.json >resp-sampling-low.json
 ```
 
-The behaviors, each a 200; tokens are prompt, completion, and of those reasoning, from the reply's
-`usage`; the latency is curl's `time_total`:
+The behaviors, each answered 200. Tokens come from the reply's `usage`: prompt, completion, and the
+completion's reasoning tokens. Latency is curl's `time_total`:
 
 | Request | At | Latency | Tokens | Reply |
 | --- | --- | --- | --- | --- |
@@ -840,8 +841,8 @@ account name.
 - **A client's bound holds** on both: `length` on chat, `incomplete` with `max_output_tokens` on
   Responses, each at exactly the bound.
 - **The default effort is `none`,** as OpenAI's [gpt-5.2 model page][gpt-5.2] gives it ("none
-  (default), low, medium, high and xhigh"), and at `none` sampling is accepted; at any other
-  effort `temperature` other than 1 and `top_p` are refused. `minimal`, which the model page
+  (default), low, medium, high and xhigh"). At `none` the deployment accepts sampling; at any
+  other effort it refuses `top_p` and any `temperature` other than 1. `minimal`, which the model page
   doesn't list, was accepted on chat.
 
 What torii-frontier's rewrite needs on the `gpt-5.2` provider:
