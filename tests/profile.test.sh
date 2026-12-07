@@ -121,7 +121,7 @@ test_a_path_without_mikefarahs_yq_is_refused() {
   write_stub yq 'echo "yq 4.4.5"'
   IFS=: read -ra dirs <<<"$base_path"
   for dir in "${dirs[@]}"; do
-    if [[ -x $dir/yq ]] && "$dir/yq" --version 2>/dev/null | grep -q mikefarah/yq; then
+    if [[ -x $dir/yq ]] && grep -q mikefarah/yq < <("$dir/yq" --version 2>/dev/null); then
       n=$((n + 1))
       mkdir "$tmp/path-$n"
       for entry in "$dir"/*; do

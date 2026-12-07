@@ -21,6 +21,7 @@ a scratch directory, `bulk.key` and `interactive.key`, which the commands read.
 | vLLM | v0.34.0, each row as its class profile renders it |
 | GuideLLM | 0.8.1, in the bench environment ([bench/README.md](../../bench/README.md)) |
 | curl | 8.23.0, the laptop's |
+| jq | 1.8.2, the laptop's |
 
 The client is the laptop on the LAN, `tailscale ping gb10-2` direct.
 
@@ -721,3 +722,137 @@ held its last value until Mimir's staleness window passed, and was gone at 13:36
   `http://gb10-2:3000/<alias>/v1`, with the same keys. The other six containers and the five
   volumes kept their names.
 - **Every route, the request log, and the scrape work after the rename.**
+
+## foundry-frontier-direct
+
+What the Foundry account's `gpt-5.2` deployment does with the requests Torii's `frontier` alias
+will send it; the deployment backs no route yet. The requests went directly to the account's
+`/openai/v1` endpoint, the base each Azure provider uses
+([the gateway document](../gateway.md#overflow)), not through the gateway. 23 requests ran from
+the laptop from 2026-12-04T23:40:28Z to 23:41:18Z. The key and the account name were read with
+`fnox get`, in ai-hosting, into shell variables, and the key reached curl on its standard input.
+The runner, `send.sh`, as run, with its scratch directory dropped from the paths:
+
+```sh
+AZURE_FOUNDRY_KEY=$(fnox get AZURE_FOUNDRY_KEY)
+base=https://<account>.services.ai.azure.com/openai/v1
+for n in "$@"; do
+  case $n in chat-*) p=chat/completions ;; resp-*) p=responses ;; esac
+  r=$(printf 'api-key: %s\n' "$AZURE_FOUNDRY_KEY" | curl -s -H @- -H 'content-type: application/json' \
+    --data-binary @bodies/$n.json -D out/$n.headers -o out/$n.body \
+    -w '%{http_code} %{time_total}' "$base/$p")
+  echo "$(date -u +%FT%TZ) $n $r" >>out/summary
+done
+```
+
+The bodies, built with jq; `W` and `T` are two Chat Completions tools, `RW` and `RT` the same two
+in the Responses shape:
+
+```sh
+W='{"type":"function","function":{"name":"get_weather","description":"Current weather for a city.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}}'
+T='{"type":"function","function":{"name":"get_time","description":"Current local time in a city.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}}'
+RW='{"type":"function","name":"get_weather","description":"Current weather for a city.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false},"strict":true}'
+RT='{"type":"function","name":"get_time","description":"Current local time in a city.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false},"strict":true}'
+hi='{model:"gpt-5.2",max_completion_tokens:64,messages:[{role:"user",content:"Say hi in three words."}]}'
+jq -nc "$hi" >chat-plain.json
+jq -nc --argjson w "$W" '{model:"gpt-5.2",max_completion_tokens:200,tools:[$w],tool_choice:"required",messages:[{role:"user",content:"Hello there."}]}' >chat-required.json
+jq -nc --argjson w "$W" --argjson t "$T" '{model:"gpt-5.2",max_completion_tokens:200,tools:[$w,$t],tool_choice:{type:"function",function:{name:"get_time"}},messages:[{role:"user",content:"What is the weather in Oslo?"}]}' >chat-named.json
+jq -nc --argjson w "$W" '{model:"gpt-5.2",max_completion_tokens:300,tools:[$w],parallel_tool_calls:true,messages:[{role:"user",content:"What is the weather in Paris and in Tokyo?"}]}' >chat-parallel.json
+jq -nc '{model:"gpt-5.2",max_completion_tokens:16,messages:[{role:"user",content:"Write a short paragraph about lighthouses."}]}' >chat-length.json
+jq -nc '{model:"gpt-5.2",max_completion_tokens:64,stream:true,stream_options:{include_usage:true},messages:[{role:"user",content:"Say hi in three words."}]}' >chat-stream.json
+jq -nc '{model:"gpt-5.2",max_output_tokens:64,input:"Say hi in three words."}' >resp-plain.json
+jq -nc --argjson w "$RW" '{model:"gpt-5.2",max_output_tokens:300,store:false,reasoning:{effort:"low",summary:"auto"},include:["reasoning.encrypted_content"],tools:[$w],tool_choice:"required",input:[{role:"user",content:"Should I take an umbrella in Bergen today?"}]}' >resp-required.json
+jq -nc --argjson w "$RW" '{model:"gpt-5.2",max_output_tokens:400,store:false,reasoning:{effort:"medium",summary:"auto"},include:["reasoning.encrypted_content"],tools:[$w],tool_choice:"required",input:[{role:"user",content:"I land in one of Bergen, Oslo, or Tromso tomorrow: whichever of the three is furthest north. Check its weather."}]}' >resp-reasoning.json
+jq -nc --argjson w "$RW" --argjson t "$RT" '{model:"gpt-5.2",max_output_tokens:200,store:false,tools:[$w,$t],tool_choice:{type:"function",name:"get_time"},input:"What is the weather in Oslo?"}' >resp-named.json
+jq -nc --argjson w "$RW" '{model:"gpt-5.2",max_output_tokens:300,store:false,tools:[$w],parallel_tool_calls:true,input:"What is the weather in Paris and in Tokyo?"}' >resp-parallel.json
+jq -nc '{model:"gpt-5.2",max_output_tokens:16,store:false,input:"Write a short paragraph about lighthouses."}' >resp-length.json
+```
+
+The follow-up appends to the user's message the reply's output items (its reasoning item, with
+the encrypted content, and its function call) and the call's output, and sets `tool_choice` to
+`auto`:
+
+```sh
+jq -c --slurpfile r out/resp-reasoning.body '.tool_choice="auto" | .input += $r[0].output +
+  [{type:"function_call_output", call_id:($r[0].output[]|select(.type=="function_call").call_id),
+    output:"{\"temp_c\":-4,\"conditions\":\"snow showers\"}"}]' resp-reasoning.json >resp-followup.json
+```
+
+Each field test is `chat-plain.json` or `resp-plain.json` with one change. These commands build
+bodies identical field for field to those sent, with the keys in another order:
+
+```sh
+jq -c 'del(.max_completion_tokens) | .max_tokens=64' chat-plain.json >chat-max_tokens.json
+jq -c '.temperature=0.7 | .top_p=0.9' chat-plain.json >chat-sampling.json
+jq -c '.reasoning_effort="low" | .temperature=0.7 | .top_p=0.9' chat-plain.json >chat-sampling-low.json
+jq -c '.reasoning_effort="low" | .top_p=0.9' chat-plain.json >chat-top_p-low.json
+jq -c '.reasoning_effort="minimal"' chat-plain.json >chat-minimal.json
+jq -c '.top_k=20' chat-plain.json >chat-top_k.json
+jq -c '.ignore_eos=true' chat-plain.json >chat-ignore_eos.json
+jq -c '.chat_template_kwargs={enable_thinking:false}' chat-plain.json >chat-chat_template_kwargs.json
+jq -c '.stream=true | .stream_options={include_usage:true,continuous_usage_stats:true}' chat-plain.json >chat-continuous_usage_stats.json
+jq -c '.store=false | .reasoning={effort:"low"} | .temperature=0.7' resp-plain.json >resp-sampling-low.json
+```
+
+The behaviors, each answered 200. Tokens come from the reply's `usage`: prompt, completion, and the
+completion's reasoning tokens. Latency is curl's `time_total`:
+
+| Request | At | Latency | Tokens | Reply |
+| --- | --- | --- | --- | --- |
+| `chat-plain` | 23:40:28Z | 1.66 s | 12, 8, 0 | `stop`, the model `gpt-5.2-2025-12-11` |
+| `chat-stream` | 23:41:18Z | 0.89 s | 12, 8, 0 | `stop`, the usage in its own last chunk |
+| `resp-plain` | 23:40:29Z | 1.38 s | 12, 9, 0 | `completed`, `reasoning.effort` `none` |
+| `chat-required` | 23:40:37Z | 1.17 s | 127, 17, 0 | `tool_calls`: `get_weather` for London, to "Hello there." |
+| `chat-named` | 23:40:38Z | 1.10 s | 152, 18, 0 | `tool_calls`: `get_time` for Oslo, to a weather question |
+| `resp-required` | 23:40:42Z | 1.98 s | 51, 19, 0 | `completed`: one `function_call`, `get_weather` for Bergen, no reasoning item |
+| `resp-named` | 23:40:44Z | 1.33 s | 70, 19, 0 | `completed`: one `function_call`, `get_time` for Oslo |
+| `resp-reasoning` | 23:40:53Z | 3.37 s | 69, 74, 52 | `completed`: a `reasoning` item, with its summary and 2,060 characters of `encrypted_content`, then `get_weather` for Tromso |
+| `resp-followup` | 23:41:01Z | 1.80 s | 163, 50, 0 | `completed`: a message naming Tromsø, -4 °C, and snow showers |
+| `chat-parallel` | 23:40:40Z | 1.11 s | 134, 47, 0 | `tool_calls`: two `get_weather` calls in one message, Paris and Tokyo |
+| `resp-parallel` | 23:40:45Z | 1.46 s | 52, 48, 0 | `completed`: two `function_call` items, Paris and Tokyo |
+| `chat-length` | 23:40:41Z | 1.23 s | 15, 16, 0 | `length`, at exactly 16 |
+| `resp-length` | 23:40:47Z | 1.27 s | 15, 16, 0 | `incomplete`, `incomplete_details.reason` `max_output_tokens`, at exactly 16 |
+
+The fields Torii's rewrites and the rows' clients send, each alone on `chat-plain`:
+
+| Field | Answer | At | Error |
+| --- | --- | --- | --- |
+| `max_tokens` 64 | 400 | 23:41:07Z | `unsupported_parameter`: "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead." |
+| `temperature` 0.7, `top_p` 0.9, at the default effort | 200, `stop` | 23:41:07Z | |
+| `temperature` 0.7, `top_p` 0.9, `reasoning_effort` `low` | 400 | 23:41:09Z | `unsupported_value`: "Unsupported value: 'temperature' does not support 0.7 with this model. Only the default (1) value is supported." |
+| `top_p` 0.9, `reasoning_effort` `low` | 400 | 23:41:18Z | `unsupported_parameter`: "Unsupported parameter: 'top_p' is not supported with this model." |
+| `temperature` 0.7, `reasoning.effort` `low`, on Responses | 400 | 23:41:11Z | "Unsupported parameter: 'temperature' is not supported with this model." |
+| `reasoning_effort` `minimal` | 200, `stop` | 23:41:10Z | |
+| `top_k` 20 | 400 | 23:41:09Z | `unknown_parameter`: "Unknown parameter: 'top_k'. Did you mean 'top_p'?" |
+| `ignore_eos` true | 400 | 23:41:09Z | `unknown_parameter`: "Unknown parameter: 'ignore_eos'." |
+| `chat_template_kwargs` | 400 | 23:41:09Z | `unknown_parameter`: "Unknown parameter: 'chat_template_kwargs'." |
+| `stream_options.continuous_usage_stats` | 400 | 23:41:09Z | `unknown_parameter`: "Unknown parameter: 'stream_options.continuous_usage_stats'." |
+
+Each refusal came back in 0.15 to 0.27 s, before any generation. The 23 requests used 1,273
+tokens, 365 of them completion tokens and 52 of those reasoning. No reply body held the key or the
+account name.
+
+- **Both formats answer natively,** Chat Completions and Responses, with forced tool calls, a
+  named function, and two parallel calls in one reply on each.
+- **Reasoning goes back in.** At `medium` effort with `store` false, the reply carried an encrypted
+  reasoning item, and the follow-up that sent it back with the function call and its output got a
+  200 and an answer from the tool's result. At `low` effort on the same shape the model reasoned
+  for 0 tokens and returned no reasoning item.
+- **A client's bound holds** on both: `length` on chat, `incomplete` with `max_output_tokens` on
+  Responses, each at exactly the bound.
+- **The default effort is `none`,** as OpenAI's [gpt-5.2 model page][gpt-5.2] gives it ("none
+  (default), low, medium, high and xhigh"). At `none` the deployment accepts sampling; at any
+  other effort it refuses `top_p` and any `temperature` other than 1. `minimal`, which the model page
+  doesn't list, was accepted on chat.
+
+What torii-frontier's rewrite needs on the `gpt-5.2` provider:
+
+- **Formats:** `completions` and `responses`, each passed through natively.
+- **Drop:** `ignore_eos`, `top_k`, `chat_template_kwargs`, and
+  `stream_options.continuous_usage_stats`, each unknown to the deployment.
+- **Move:** `max_tokens` to `max_completion_tokens`, keeping a client's own
+  `max_completion_tokens`, as `vision-azure` does.
+- **Drop `temperature` and `top_p`** when the request sets a reasoning effort other than `none`,
+  on either format.
+
+[gpt-5.2]: https://developers.openai.com/api/docs/models/gpt-5.2

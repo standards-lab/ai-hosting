@@ -15,7 +15,7 @@ if (($# > 1)); then
 fi
 
 if (($# == 1)); then
-  if ! hosting_record | grep -qx -- "$1" && ! hosting_profile_jq 'aliases[]' -n | grep -qx -- "$1"
+  if ! grep -qx -- "$1" < <(hosting_record) && ! grep -qx -- "$1" < <(hosting_profile_jq 'aliases[]' -n)
   then
     echo "hosting: $1 is neither in the install record $(hosting_record_path) nor a row's" \
       "alias, $(hosting_profile_jq 'aliases | join(", ")' -n)" >&2

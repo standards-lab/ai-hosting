@@ -3,10 +3,10 @@
 # See architecture/principles/rolling-currency.md
 [env]
 HOLDS = '''
-python 3.14.10: MTEB 2.27.27 requires Python below 3.15, and torchcodec 0.17.0, which GuideLLM's audio extra needs, publishes no wheel for 3.15
+cr.agentgateway.dev/agentgateway v1.7.0: v1.8.1 changes retry buffering on LLM routes and default-user attribution, so torii-frontier takes it as its own slice
 '''
 
 [tools]
-python = "3.14.10"
+python = "3.15.2"
 "pipx:guidellm" = { version = "0.8.1", extras = ["vision", "audio"] }
-"pipx:mteb" = "2.27.27"
+"pipx:mteb" = "2.27.36"

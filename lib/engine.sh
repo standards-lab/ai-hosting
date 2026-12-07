@@ -27,7 +27,7 @@ hosting_record() {
 hosting_record_add() {
   local path
   path=$(hosting_record_path)
-  hosting_record | grep -qx -- "$1" && return
+  grep -qx -- "$1" < <(hosting_record) && return
   mkdir -p "$(dirname "$path")" && echo "$1" >>"$path"
 }
 

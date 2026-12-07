@@ -15,8 +15,9 @@ The layout holds on vLLM v0.34.0. The four rows ran together
 within their hosts' run noise, and vision matched at 2, 4, and 8 streams; at 32 it decoded no
 slower, while the pages finished inside the second half read 3–4% under, past gb10-2's 1.5%. Each
 row's cap and load target follow its cells. Overflow to Azure works live for agent, vision, and
-audio ([gateway findings](../docs/findings/gateway.md)), and go-ai's, tools/infer's, and docinfer's
-live tiers pass through the gateway under their own keys
+audio ([gateway findings](../docs/findings/gateway.md)). The Foundry account also holds a `gpt-5.2`
+deployment for the planned `frontier` alias ([overflow](../docs/gateway.md#overflow)). go-ai's,
+tools/infer's, and docinfer's live tiers pass through the gateway under their own keys
 ([client-tiers](../docs/findings/gateway.md#client-tiers)).
 
 A row is one vLLM container serving one model under its role's alias (`agent`, `vision`, `audio`,
