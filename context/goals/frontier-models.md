@@ -8,6 +8,10 @@
 
 1. [x] foundry-account
 2. [ ] torii-frontier
+3. [ ] secrets-manifest
+4. [ ] secrets-rekey
+5. [ ] secrets-adoption
+6. [ ] post-quantum-rekey
 
 ## Decisions
 
@@ -23,36 +27,39 @@
   attribution, and becomes torii-frontier's first slice.
 - foundry-account: lifted the python hold; python 3.15.2 runs the bench (torchcodec 1.0.0 ships
   version-independent wheels).
-- re-key: all six `fnox.toml` move to post-quantum age recipients together once fnox 1.52.0 is
-  released. This is a frontier-models task before torii-frontier.
-- re-key: every value exposed in history is rotated once, after the post-quantum re-key.
-- re-key: the secrets tooling is a new standalone Go repository, independent of marathon and
-  ai-hosting and universal across users.
-  - It keeps multiple manifests and passes through to fnox; existing keys are catalogued by hand.
-  - Its lint replaces `lint-secrets` and `secrets.sh`.
-  - Rejected: a command in marathon's binary; an inventory generated from the workspace, which
-    misses secrets outside it; an upstream fnox contribution, since fnox's only extension point
-    is Lua storage-provider plugins.
-- re-key: the lint rule refusing classic X25519 recipients ships now and switches on in a
-  repository once it pins fnox 1.52.0 or later.
-- re-key: the tool generates the new backup identity in the architect's terminal and writes it,
-  passphrase-encrypted, outside every repository. The old X25519 backup is destroyed after
+- plan: each Torii key lists the aliases it may use, for every alias. Rejected: a switch for
+  `frontier` alone.
+- plan: Torii has no spending cap. Azure's spending limit stops service once the $50 credit, which
+  the overflow shares, is spent, and the $20 `frontier` budget stays a warning.
+- plan: `hosting key issue` has no default variable name. From secrets-adoption it writes through
+  `fnox-locksmith`.
+- plan: `fnox-locksmith` is a general tool in its own repository, with nothing in it about
+  marathon, ai-hosting, Torii, or a particular variable name. Rejected: a command in marathon's
+  binary; an inventory generated from the workspace, which misses secrets outside it; an upstream
+  fnox contribution, since fnox's only extension point is Lua storage-provider plugins.
+- plan: a manifest covers a set of age keys and the configs registered to them by path,
+  uncommitted in `~/.config/fnox/locksmith` unless another path is named. Each identity has a
+  holder label, never the backup's location. Existing keys are catalogued by hand.
+- plan: `fnox-locksmith` passes any fnox command through, then updates the manifest. Variable
+  names come from the manifest or the command, and one is required when the manifest has none.
+- plan: `fnox-locksmith` runs a secret's rotation command, approved the first time and whenever it
+  changes, since a shared manifest could otherwise run someone else's code. It records no
+  permissions: the service that accepts a key enforces them.
+- plan: `fnox-locksmith` is go-cli-sdk in a command module over a base module that doesn't import
+  it. Releases attach binaries, pinned through mise everywhere.
+- plan: its lint replaces `lint-secrets` and `secrets.sh`, and refuses an X25519 recipient where
+  fnox is pinned at 1.52.0 or later. fnox is held at 1.51.0 in the six repositories from
+  secrets-adoption until post-quantum-rekey.
+- plan: every registered config moves to post-quantum recipients together, once fnox 1.52.0 is
+  released. The Foundry key and every Torii key are then rotated once. The Foundry account's name
+  isn't a credential and stays.
+- plan: `fnox-locksmith` generates the new backup identity in the architect's terminal and writes
+  it, passphrase-encrypted, outside every repository. The old X25519 backup is destroyed after
   rotation.
 
 ## Pending edits
 
-- standards-lab: frontier-models gains the re-key task between foundry-account and torii-frontier.
-  Its `repos` gain go-ai, docinfer, capstone-bunrei, capstone-mikoshi, capstone-data-intelligence,
-  architecture, and the new secrets repository. `plan frontier-models` makes this change.
-- standards-lab: the catalog and workspace `order` gain the new secrets repository; its layer is
-  decided at `plan`.
-- standards-lab: torii-frontier's entry names agentgateway v1.8.1 as its first slice.
-- standards-lab: a roadmap note to swap `frontier` to gpt-5.4 or later once the subscription's
-  quota allows, before gpt-5.2 retires on 2027-06-08.
-- standards-lab: `shared-secrets-lint` shrinks to web-components' comment-width step.
 - standards-lab · retro: STANDARDS.md says a held pin carries its reason beside it, but currency
   reads holds only from `mise.bench.toml`'s `HOLDS`, so the agentgateway hold's reason sits away
   from `compose/torii/Dockerfile`. Decide whether the Dockerfile gains a See line, the standard
   is reworded, or `HOLDS` moves to `mise.toml`.
-- architecture: the development-secrets principle covers post-quantum keys, the secrets tool, the
-  X25519 lint rule, and the tool-run backup procedure. These land with the re-key task.
