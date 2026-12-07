@@ -1,8 +1,8 @@
 # goal · frontier-models
 
-- **State:** idle
-- **Task:** none
-- **Branch:** none
+- **State:** building
+- **Task:** torii-frontier
+- **Branch:** torii-frontier
 
 ## Tasks
 
@@ -77,6 +77,10 @@ the overflow also depends on. Torii also runs agentgateway v1.7.0, held for this
 
 Two-way. Rendering and redeploying the previous configuration reverts everything. Money spent isn't
 recovered, but the live requests should cost well under $1.
+
+## Progress
+
+slices 0/5 committed · standards — · spec — · editor —
 
 ## Decisions
 
