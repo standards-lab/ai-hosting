@@ -931,5 +931,9 @@ The 35,549 earlier rows were all there. Mimir held `up` at 1 for `instance="tori
   reason `DownstreamDisconnect`, and the next request was the row's, with no overflow marker.
 - **The bucket.** [gateway-buckets](#gateway-buckets)' 610 requests on vision, at 16:26:24Z, got 600
   answers of 200 and 10 of 429, while agent answered the same key 200.
+- **Another consumer's load.** From 16:26:58Z to 16:34:18Z the request log held 1,931 requests from
+  `capstone-data-intelligence`, a bulk key, each under its own name: 1,769 to embedding, 132 to
+  vision, and 30 to audio, every one a 200 from its row. No interactive key sent a request in that
+  time, so an interactive key's attribution is shown on the mocks alone.
 - **No reply carried the overflow marker,** so nothing went to Azure. The larger retry isn't yet
   shown on a live row, which takes stopping one.
