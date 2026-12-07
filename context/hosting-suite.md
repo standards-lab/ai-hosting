@@ -42,7 +42,7 @@ the first three, and the `gateway` task the other two.
 | `profile set <alias> <field>=<value>` | Edits the committed profile in place, validating first and writing nothing when validation fails |
 | `profile stale [<class>]` | On any host, after validating the profiles, lists by class and alias each row whose `measured_vllm` is older than the vLLM pin in `lib/vllm.env`, the rows an upgrade re-measures; exits 0 whether it lists any or none |
 | `gateway render`, `validate`, `up`, `down`, `reset`, `status` | On gb10-2, Torii, the workspace's agentgateway deployment: render and validate its config, start and stop its stack, and report its state ([gateway document](../docs/gateway.md#operating-the-stack-on-gb10-2)) |
-| `key issue <consumer> <class> <repository> [--rotate]`, `key revoke <consumer>`, `key list` | On any host, a consumer's gateway key: issue or rotate it into the consumer's `fnox.toml` with its hash in the key list, delete its hash, or list the consumers holding one ([gateway document](../docs/gateway.md#keys)) |
+| `key issue <consumer> <class> <repository> --variable <name>` with `--aliases <alias>[,<alias>...]` or `--rotate`, `key revoke <consumer>`, `key list` | On any host, a consumer's gateway key: issue or rotate it into the consumer's `fnox.toml` with its hash and aliases in the key list, delete its entry, or list the consumers holding one ([gateway document](../docs/gateway.md#keys)) |
 
 The host's install record, `$XDG_STATE_HOME/hosting/aliases`, lists the aliases it stands on.
 `model prune` keeps only the models those rows serve, so a host holds only what its rows serve.

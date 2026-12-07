@@ -1,12 +1,31 @@
 # Torii's config render, a jq module over the config template decoded to JSON (yq -o json
-# 'explode(.)'): the validators of the key list and the overflow switches, and the render that
-# fills the template with the rows, the keys, and the switches. Included by lib/gateway.sh. See
-# docs/gateway.md.
+# 'explode(.)'): the validators of the template's routes, the key list, and the overflow switches,
+# and the render that fills the template with the rows, the keys, and the switches. Included by
+# lib/gateway.sh. See docs/gateway.md.
 
 include "profile";
 
 # Whether the route is an alias's: its backend is an `ai` backend whose first group is the row.
 def alias_route: .backends[0].ai != null;
+
+# The aliases the template routes, which a key may list.
+def routed_aliases: [.routes[] | select(alias_route) | .name];
+
+# The aliases the route's backends serve, each once: an `ai` backend the route's own name, a host
+# backend the alias its host names.
+def backend_aliases:
+  .name as $name | [.backends[]? | if .ai != null then $name else .host end] | unique;
+
+# The errors of the template's routes: each route serves one alias, the one its authorization rule
+# asks the key for.
+def route_errors:
+  routed_aliases as $aliases
+  | .routes[]
+  | backend_aliases as $served
+  | if ($served | length) != 1 or ($served - $aliases) != [] then
+      problem([.name // "a route with no name"];
+        "a route's backends serve one alias, one of \($aliases | join(", "))")
+    else empty end;
 
 # The key classes the template defines, one template key each.
 def key_classes: [.gateways.consumer.apiKey.keys[].metadata.class];
@@ -14,10 +33,21 @@ def key_classes: [.gateways.consumer.apiKey.keys[].metadata.class];
 # The aliases whose route has an Azure group, each of which the overflow switches turn on or off.
 def switchable: [.routes[] | select(.backends[0].ai.groups | length > 1) | .name];
 
-# The errors of the key list (keys.toml decoded to JSON), with the classes given: each [[keys]]
-# entry holds a consumer, lowercase letters, digits, and hyphens; a class the template defines;
-# and its key's SHA-256 hash as 64 lowercase hex digits; no consumer or hash is listed twice.
-def key_errors($classes):
+# The errors of a key's alias list, at the path given, with the aliases the template routes: a list
+# of one or more of them.
+def alias_list_errors($aliases; $path):
+  if type != "array" or length == 0 then
+    problem($path; "required, a list of one or more of \($aliases | join(", "))")
+  else
+    to_entries[] | select(.value as $alias | $aliases | index([$alias]) | not)
+    | problem($path + [.key]; "\(.value | tojson) is none of \($aliases | join(", "))")
+  end;
+
+# The errors of the key list (keys.toml decoded to JSON), with the classes and aliases given: each
+# [[keys]] entry holds a consumer, lowercase letters, digits, and hyphens; a class the template
+# defines; the aliases it may use, one or more of those the template routes; and its key's SHA-256
+# hash as 64 lowercase hex digits; no consumer or hash is listed twice.
+def key_errors($classes; $aliases):
   (. // {}) as $doc
   | ($doc | unknown_keys(["keys"]; [])),
     (($doc.keys // []) as $keys
@@ -26,7 +56,7 @@ def key_errors($classes):
          ($keys | to_entries[] | .key as $i | .value as $key | ["keys", $i] as $path
           | if ($key | type) != "object" then problem($path; "a table")
             else
-              ($key | unknown_keys(["consumer", "class", "sha256"]; $path)),
+              ($key | unknown_keys(["consumer", "class", "aliases", "sha256"]; $path)),
               (if ($key.consumer | type) != "string"
                   or ($key.consumer | test("^[a-z0-9][a-z0-9-]*$") | not) then
                  problem($path + ["consumer"]; "required, lowercase letters, digits, and hyphens")
@@ -34,6 +64,7 @@ def key_errors($classes):
               (if $classes | index([$key.class]) | not then
                  problem($path + ["class"]; "required, one of \($classes | join(", "))")
                else empty end),
+              ($key.aliases | alias_list_errors($aliases; $path + ["aliases"])),
               (if ($key.sha256 | type) != "string" or ($key.sha256 | test("^[0-9a-f]{64}$") | not)
                then problem($path + ["sha256"]; "required, 64 lowercase hex digits")
                else empty end)
@@ -67,15 +98,20 @@ def row_errors($rows):
 # The rendered config: the template, each alias route's row provider at its host and its row's
 # port, its /v1/models answer listing the alias with its row's model as root, and its Azure group
 # dropped when the alias's switch is off; each host backend that names an alias, at that alias's
-# row host and port; and one key a [[keys]] entry, its class's template key with the entry's hash
-# and consumer.
+# row host and port; each route's authorization rule, which refuses a key that doesn't list the
+# route's alias; and one key a [[keys]] entry, its class's template key with the entry's hash,
+# consumer, and aliases.
 def render($rows; $keys; $overflow):
   .gateways.consumer.apiKey.keys as $templates
   | .gateways.consumer.apiKey.keys = [
       ($keys // {}).keys // [] | .[] as $key
       | $templates[] | select(.metadata.class == $key.class)
       | .keyHash = "sha256:\($key.sha256)" | .metadata.name = $key.consumer
+      | .metadata.aliases = $key.aliases
     ]
+  | .routes |= map(
+      .policies.authorization.rules
+        += [{require: "\(backend_aliases[0] | tojson) in apiKey.aliases"}])
   | .routes |= map(
       if alias_route then
         .name as $alias

@@ -57,30 +57,33 @@ hosting_gateway_template() {
 }
 
 # Prints the key list at the path given, compose/torii/keys.toml when none is, decoded to
-# JSON, once it validates against the key classes of the template given, decoded to JSON
-# (hosting_gateway_template): each [[keys]] entry a consumer, lowercase letters, digits, and
-# hyphens; its class, one the template defines; and its key's SHA-256 hash in sha256, 64
-# lowercase hex digits; no consumer or hash listed twice. Prints each error as the key list's and
-# fails, printing nothing, when it is invalid: hosting_gateway_keys <template> [path].
+# JSON, once it validates against the key classes and aliases of the template given, decoded to
+# JSON (hosting_gateway_template): each [[keys]] entry a consumer, lowercase letters, digits, and
+# hyphens; its class, one the template defines; aliases, a list of one or more the template routes;
+# and its key's SHA-256 hash in sha256, 64 lowercase hex digits; no consumer or hash listed twice.
+# Prints each error as the key list's and fails, printing nothing, when it is invalid:
+# hosting_gateway_keys <template> [path].
 hosting_gateway_keys() {
   local name=compose/torii/keys.toml keys
   keys=$(hosting_gateway_toml "${2:-$HOSTING_GATEWAY/keys.toml}" "$name") || return
   # shellcheck disable=SC2016 # $template is jq's, bound by --argjson.
-  hosting_gateway_report "$name" "$keys" 'key_errors($template | key_classes)' \
+  hosting_gateway_report "$name" "$keys" \
+    '($template | routed_aliases) as $aliases | key_errors($template | key_classes; $aliases)' \
     --argjson template "$1" || return
   echo "$keys"
 }
 
 # Prints Torii's config rendered from the template, the class profiles, the key list, and
 # the overflow switches, holding each key's hash and no secret. Validates every input first,
-# printing each error at once: each class profile (hosting_profile_validate); the key list, each
-# [[keys]] entry a consumer, its class, interactive or bulk, and its key's SHA-256 hash in
-# sha256; the switches, one true or false for each alias with an Azure group; and one row for
-# each route's alias across the profiles. Fails, printing nothing, when any is invalid.
+# printing each error at once: the template's routes, each serving one alias, the one its rendered
+# authorization rule asks the key for; each class profile (hosting_profile_validate); the key list
+# (hosting_gateway_keys); the switches, one true or false for each alias with an Azure group; and
+# one row for each route's alias across the profiles. Fails, printing nothing, when any is invalid.
 hosting_gateway_render() {
   local fail=0 template rows='[]' class profile name keys overflow
   hosting_yq --version >/dev/null || return
   template=$(hosting_gateway_template) || return
+  hosting_gateway_report compose/torii/config.template.yaml "$template" route_errors || fail=1
   for class in "${HOSTING_CLASSES[@]}"; do
     profile=$(hosting_profile_path "$class")
     name=classes/$class/profile.toml

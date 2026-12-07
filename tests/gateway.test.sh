@@ -28,20 +28,28 @@ hash_of() {
   printf %s "$1" | sha256sum | cut -d ' ' -f 1
 }
 
-# Writes the copy's key list: one interactive key for mikoshi and one bulk key for batch.
+# Writes the copy's key list: one interactive key for mikoshi, listing agent and embedding, and one
+# bulk key for batch, listing vision.
 write_keys() {
   cat >>"$HOSTING_GATEWAY/keys.toml" <<EOF
 
 [[keys]]
 consumer = "mikoshi"
 class = "interactive"
+aliases = ["agent", "embedding"]
 sha256 = "$(hash_of "$interactive_key")"
 
 [[keys]]
 consumer = "batch"
 class = "bulk"
+aliases = ["vision"]
 sha256 = "$(hash_of "$bulk_key")"
 EOF
+}
+
+# Applies the yq expression given to the copy's template.
+edit_template() {
+  hosting_yq -i "$1" "$HOSTING_GATEWAY/config.template.yaml"
 }
 
 # Renders the copy, holding the config in out, the errors in err, and the status in status, and
@@ -95,15 +103,71 @@ test_the_tokenize_route_follows_the_embedding_row_host_and_port() {
   assert_equal host "$(route embedding-tokenize '[.backends[].host] | join(" ")')" framework-2:9103
 }
 
-test_each_key_carries_its_hash_consumer_and_class() {
+test_each_key_carries_its_hash_consumer_class_and_aliases() {
   use_fixtures
   write_keys
   render
   assert_equal status "$status" 0
   assert_equal keys "$(jq -r '.gateways.consumer.apiKey.keys[]
-    | [.keyHash, .metadata.name, .metadata.class] | join(" ")' <<<"$config")" \
-    "sha256:$(hash_of "$interactive_key") mikoshi interactive
-sha256:$(hash_of "$bulk_key") batch bulk"
+    | [.keyHash, .metadata.name, .metadata.class, (.metadata.aliases | tojson)] | join(" ")' \
+    <<<"$config")" \
+    "sha256:$(hash_of "$interactive_key") mikoshi interactive [\"agent\",\"embedding\"]
+sha256:$(hash_of "$bulk_key") batch bulk [\"vision\"]"
+}
+
+test_each_route_requires_its_alias_of_the_key() {
+  use_fixtures
+  render
+  assert_equal status "$status" 0
+  assert_equal rules "$(jq -r '.routes[] | "\(.name) \(.policies.authorization | tojson)"' \
+    <<<"$config")" 'agent {"rules":[{"require":"\"agent\" in apiKey.aliases"}]}
+vision {"rules":[{"require":"\"vision\" in apiKey.aliases"}]}
+audio {"rules":[{"require":"\"audio\" in apiKey.aliases"}]}
+embedding {"rules":[{"require":"\"embedding\" in apiKey.aliases"}]}
+embedding-tokenize {"rules":[{"require":"\"embedding\" in apiKey.aliases"}]}'
+}
+
+test_a_route_added_to_the_template_gets_its_rule_beside_its_own() {
+  use_fixtures
+  edit_template '.routes += [{"name": "agent-tokenize", "policies": {"authorization":
+    {"rules": [{"require": "request.method == \"POST\""}]}}, "backends": [{"host": "agent"}]}]'
+  render
+  assert_equal status "$status" 0
+  assert_equal rules "$(route agent-tokenize '.policies.authorization.rules[].require')" \
+    'request.method == "POST"
+"agent" in apiKey.aliases'
+}
+
+test_a_route_serving_no_one_alias_is_refused() {
+  use_fixtures
+  edit_template '.routes += [{"name": "answer", "policies": {"directResponse": {"status": 200}}},
+    {"name": "metrics", "backends": [{"host": "mimir:9009"}]},
+    {"name": "both", "backends": [{"host": "agent"}, {"host": "vision"}]}]'
+  render
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" ""
+  assert_equal stderr "$err" "hosting: compose/torii/config.template.yaml: answer: a route's backends serve one alias, one of agent, vision, audio, embedding
+hosting: compose/torii/config.template.yaml: metrics: a route's backends serve one alias, one of agent, vision, audio, embedding
+hosting: compose/torii/config.template.yaml: both: a route's backends serve one alias, one of agent, vision, audio, embedding"
+}
+
+test_a_key_with_no_aliases_an_empty_list_or_an_unknown_alias_is_refused() {
+  local n=0 aliases
+  use_fixtures
+  for aliases in '' 'aliases = []' 'aliases = "agent"' 'aliases = ["agent", "speech"]' \
+    'aliases = ["embedding-tokenize"]'; do
+    printf '\n[[keys]]\nconsumer = "c%s"\nclass = "bulk"\nsha256 = "%s"\n%s\n' "$n" \
+      "$(hash_of "$n")" "$aliases" >>"$HOSTING_GATEWAY/keys.toml"
+    n=$((n + 1))
+  done
+  render
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" ""
+  assert_equal stderr "$err" "hosting: compose/torii/keys.toml: keys[0].aliases: required, a list of one or more of agent, vision, audio, embedding
+hosting: compose/torii/keys.toml: keys[1].aliases: required, a list of one or more of agent, vision, audio, embedding
+hosting: compose/torii/keys.toml: keys[2].aliases: required, a list of one or more of agent, vision, audio, embedding
+hosting: compose/torii/keys.toml: keys[3].aliases[1]: \"speech\" is none of agent, vision, audio, embedding
+hosting: compose/torii/keys.toml: keys[4].aliases[0]: \"embedding-tokenize\" is none of agent, vision, audio, embedding"
 }
 
 test_an_empty_key_list_renders_no_key() {
@@ -161,17 +225,20 @@ note = "x"
 [[keys]]
 consumer = "Mikoshi"
 class = "urgent"
+aliases = ["agent"]
 sha256 = "abc"
 
 [[keys]]
 consumer = "pi"
 class = "bulk"
+aliases = ["agent"]
 sha256 = "$(hash_of "$bulk_key")"
 key = "$bulk_key"
 
 [[keys]]
 consumer = "pi"
 class = "interactive"
+aliases = ["agent"]
 sha256 = "$(hash_of "$bulk_key")"
 EOF
   render

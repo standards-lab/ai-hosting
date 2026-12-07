@@ -31,7 +31,7 @@ The requirements come from the coordinator's AI hosting note (standards-lab
 1. **One base URL per alias.** `/<alias>/v1` on one consumer port for `agent`, `vision`, `audio`,
    and `embedding`, each sent to its alias's row ([Routes](#routes)).
 2. **Gateway-issued keys.** A missing, unknown, or revoked key gets 401 on every path, before
-   routing ([Keys](#keys)).
+   routing, and a key gets 403 on an alias it doesn't list ([Keys](#keys)).
 3. **Serving endpoints only.** Only the eight serving paths reach a row, and a path holding a dot
    segment is refused ([Routes](#routes)).
 4. **Priority and buckets per key.** Each key gives its requests a vLLM priority and draws on its
@@ -166,7 +166,8 @@ row's root, not under `/v1`. docinfer chunks documents by e5 token counts throug
 - **A plain host backend,** the embedding row's host and port, with no `ai` backend: the reply is
   vLLM's own shape, not a model format, and there is no Azure group to fall back on.
 - **The same key check.** The key and the dot-segment rule sit on the `consumer` gateway, so a
-  missing or unknown key gets 401 here as on every route.
+  missing or unknown key gets 401 here as on every route. The route serves the `embedding` alias,
+  so a key that doesn't list `embedding` gets 403 ([Aliases](#aliases)).
 - **No bucket.** It is outside embedding's two buckets and has none of its own: a tokenize call is
   cheap, and a chunking run makes far more of them than it makes embeddings, so drawing on
   embedding's buckets would spend them on counting. A bulk consumer bounds its own concurrency.
@@ -183,31 +184,56 @@ request is forwarded, so no row or deployment sees it.
 
 A key is 32 random bytes written as 64 lowercase hex digits. The key list,
 [`compose/torii/keys.toml`](../compose/torii/keys.toml), holds one `[[keys]]` entry per consumer:
-its name, its class (`interactive` or `bulk`), and the key's SHA-256 in lowercase hex, which is
-how agentgateway hashes a presented key, over its exact characters with no newline
-([agentgateway.md][f-agentgateway], "Keys"). The render expands each entry from its class's
-template key, with the hash as `keyHash` and the consumer and class in its metadata, which every
-per-key policy reads. The key itself lives only in the consumer repository's own age-encrypted
-`fnox.toml`, as `AI_GATEWAY_TOKEN`, encrypted to that file's recipients.
+its name, its class (`interactive` or `bulk`), the aliases it may use, and the key's SHA-256 in
+lowercase hex, which is how agentgateway hashes a presented key, over its exact characters with no
+newline ([agentgateway.md][f-agentgateway], "Keys"). The render expands each entry from its class's
+template key, with the hash as `keyHash` and the consumer, class, and aliases in its metadata,
+which every per-key policy reads. The key itself lives only in the consumer repository's own
+age-encrypted `fnox.toml`, encrypted to that file's recipients, under a variable named when it is
+issued. Every key issued so far is under `AI_GATEWAY_TOKEN`.
+
+### Aliases
+
+A key reaches only the aliases its entry lists. Any other alias answers it 403, `authorization
+failed`, on every path under the alias's base URL, `/models` and embedding's tokenize route
+included. There is no default and no wildcard: the render refuses an entry with no `aliases`, an
+empty list, or an alias the template doesn't route, so a new alias is closed to every key until
+the key list adds it.
+
+- **The render writes each route's rule.** The template holds none. Each rendered route's
+  `authorization` requires the alias its backends serve: the route's own name for an `ai` backend,
+  and the alias a plain host backend names, so `embedding-tokenize` requires `embedding`. The render
+  refuses a route that doesn't serve exactly one alias, so no route can be added without a rule.
+- **`require`, not `deny`.** The rule is `require: '"agent" in apiKey.aliases'`. A `deny` whose
+  expression errors doesn't deny, while a `require` that errors refuses, so a key with no `aliases`
+  is refused everywhere.
+
+### The key procedure
 
 The key procedure runs on the architect's laptop, beside the consumers' checkouts; the `key` verbs
 run on any host and commit nothing.
 
-1. **Issue.** `hosting key issue <consumer> <class> <repository>` validates the name, the class,
-   the consumer's `fnox.toml` (exactly one age provider), and the key list, refusing a consumer
-   the list already holds. It generates the key, writes it with `fnox set`, by stdin, into
-   `<repository>/fnox.toml` as `AI_GATEWAY_TOKEN`, with a description if the variable has none,
-   and only then writes the hash and class into the key list. No key is printed or put on a
-   command line.
-2. **Rotate.** `hosting key issue <consumer> <class> <repository> --rotate` replaces a held key:
-   a new key in the consumer's `fnox.toml`, and the consumer's entry in the key list with its
-   hash and class. The old key works until gb10-2 renders.
+1. **Issue.** `hosting key issue <consumer> <class> <repository> --variable <name> --aliases
+   <alias>[,<alias>...]` validates the consumer's name, the class, the variable's name, the aliases,
+   the consumer's `fnox.toml` (exactly one age provider), and the key list, refusing a consumer the
+   list already holds. It generates the key, writes it with `fnox set`, by stdin, into
+   `<repository>/fnox.toml` as the variable, with a description if the variable has none, and only
+   then writes the hash, class, and aliases into the key list. Neither option has a default. No key
+   is printed or put on a command line.
+2. **Rotate.** `hosting key issue <consumer> <class> <repository> --variable <name> --rotate`
+   replaces a held key: a new key in the consumer's `fnox.toml`, and its hash and class in the
+   consumer's entry, which keeps its aliases. The key list doesn't record the variable, so a rotate
+   names it too, and is refused when the `fnox.toml` holds no such variable: a mistyped name would
+   leave the old key under the real one, dead after the next render. The old key works until gb10-2
+   renders.
 3. **Revoke.** `hosting key revoke <consumer>` deletes the consumer's entry, its hash, from the key
    list. It leaves the consumer's `fnox.toml` as it is; the key there stops working once gb10-2
    renders.
-4. **List.** `hosting key list` prints each consumer the key list holds, with its class.
+4. **List.** `hosting key list` prints each consumer the key list holds, with its class and
+   aliases. To change a held key's aliases, edit its entry's `aliases`; the key stays the same.
 5. **Commit.** After an issue or a rotate, commit the consumer repository's `fnox.toml` there, and
-   ai-hosting's `compose/torii/keys.toml` here; after a revoke, the key list alone. Push both.
+   ai-hosting's `compose/torii/keys.toml` here; after a revoke or a change of aliases, the key list
+   alone. Push what changed.
 6. **Apply.** On gb10-2, pull ai-hosting's clone and run `hosting gateway render`. agentgateway
    reloads the keys in place, with no restart: a new key is admitted, and a removed one gets 401
    on its next request while requests already running finish.

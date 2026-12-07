@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 # The gateway's consumer keys, issued on the architect's laptop beside the consumers' checkouts:
 # the issue that generates a consumer's key, writes it into the consumer repository's own
-# age-encrypted fnox.toml through fnox, and writes only its SHA-256 hash and class into the key
-# list, compose/torii/keys.toml; the revoke that deletes a consumer's entry from the key
+# age-encrypted fnox.toml through fnox, and writes only its SHA-256 hash, class, and aliases into
+# the key list, compose/torii/keys.toml; the revoke that deletes a consumer's entry from the key
 # list; and the list of the consumers holding one. The key list is the gateway's one record of
 # issued keys, validated as the render validates it (hosting_gateway_keys in lib/gateway.sh), and
 # no key is printed, put on a command line, or written to disk unencrypted. Sourced by
 # lib/hosting.sh. See docs/gateway.md.
-
-# The variable a consumer's fnox.toml holds its key under.
-HOSTING_KEY_VARIABLE=AI_GATEWAY_TOKEN
 
 # Refuses a consumer name that isn't lowercase letters, digits, and hyphens, starting with a
 # letter or digit, the form the key list holds.
@@ -31,6 +28,29 @@ hosting_key_class() {
   fi
 }
 
+# Refuses a variable name that isn't an environment variable's: letters, digits, and underscores,
+# not starting with a digit.
+hosting_key_variable() {
+  if [[ ! $1 =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    echo "hosting: variable '$1' is not letters, digits, and underscores, not starting with a" \
+      "digit" >&2
+    return 1
+  fi
+}
+
+# Prints the comma-separated aliases given as a JSON list, after refusing, as the render does, one
+# the template given, decoded to JSON (hosting_gateway_template), doesn't route:
+# hosting_key_aliases <aliases> <template>.
+hosting_key_aliases() {
+  local aliases
+  aliases=$(jq -nc --arg aliases "$1" '$aliases | split(",")') || return
+  # shellcheck disable=SC2016 # $template is jq's, bound by --argjson.
+  hosting_gateway_report "key issue" "$aliases" \
+    '($template | routed_aliases) as $aliases | alias_list_errors($aliases; ["aliases"])' \
+    --argjson template "$2" || return
+  echo "$aliases"
+}
+
 # Prints the name of the one age provider of the fnox config at the path given, a consumer
 # repository's fnox.toml, after refusing a path holding no file, a file that doesn't decode as
 # TOML, and a config whose age providers aren't exactly one, since the key is encrypted to that
@@ -50,6 +70,13 @@ hosting_key_provider() {
     return 1
   fi
   echo "$providers"
+}
+
+# Succeeds when the fnox config at the path given holds the variable given:
+# hosting_key_held <path> <variable>.
+hosting_key_held() {
+  hosting_yq -p toml -o json '.' "$1" |
+    jq -e --arg variable "$2" '.secrets // {} | has($variable)' >/dev/null
 }
 
 # Prints the description of the variable given in the fnox config at the path given, or nothing
@@ -81,8 +108,8 @@ hosting_key_write() {
   if {
     sed -n '/^#/!q; p' "$HOSTING_GATEWAY/keys.toml"
     jq -r '(.keys // [])[]
-      | "\n[[keys]]\nconsumer = \"\(.consumer)\"\nclass = \"\(.class)\"\nsha256 = \"\(.sha256)\""' \
-      <<<"$1"
+      | "\n[[keys]]\nconsumer = \"\(.consumer)\"\nclass = \"\(.class)\"",
+        "aliases = [\(.aliases | map(tojson) | join(", "))]\nsha256 = \"\(.sha256)\""' <<<"$1"
   } >"$copy" && hosting_gateway_keys "$2" "$copy" >/dev/null; then
     mv "$copy" "$HOSTING_GATEWAY/keys.toml"
     return
@@ -91,20 +118,26 @@ hosting_key_write() {
   return 1
 }
 
-# Issues the consumer given a key of the class given: validates the consumer's name, the class,
-# the consumer repository's fnox.toml (hosting_key_provider), and the key list, refusing a
-# consumer the list already holds unless rotate is given, and one it doesn't hold when it is;
-# then generates the key (hosting_key_generate), writes it with fnox set, by stdin, into the
-# repository's fnox.toml as AI_GATEWAY_TOKEN, encrypted to its age provider's recipients, and only
-# then writes the key's hash and class into the key list, replacing the consumer's entry on a
-# rotate. Gives the variable a description when it has none; fnox keeps one it has. Commits
-# nothing: hosting_key_issue <consumer> <class> <repository> [rotate].
+# Issues the consumer given a key of the class given, for the comma-separated aliases given, or
+# rotates the one it holds when none are, keeping its aliases: validates the consumer's name, the
+# class, the variable's name, the aliases, the consumer repository's fnox.toml
+# (hosting_key_provider), and the key list, refusing a new key for a consumer the list already
+# holds, and a rotate for one it doesn't hold or under a variable the fnox.toml doesn't hold; then
+# generates the key (hosting_key_generate), writes it with fnox set, by stdin, into the repository's
+# fnox.toml as the variable, encrypted to its age provider's recipients, and only then writes the
+# key's hash, class, and aliases into the key list, on a rotate the hash and class alone, in the
+# consumer's entry. Gives the variable a description when it has none; fnox keeps one it has.
+# Commits nothing: hosting_key_issue <consumer> <class> <repository> <variable> [aliases].
 hosting_key_issue() {
-  local consumer=$1 class=$2 repository=$3 rotate=${4:-} template keys held fnox provider
-  local description key hash options=()
+  local consumer=$1 class=$2 repository=$3 variable=$4 aliases=${5:-} template keys held fnox
+  local provider description key hash options=()
   hosting_key_consumer "$consumer" || return
   template=$(hosting_gateway_template) || return
   hosting_key_class "$class" "$template" || return
+  hosting_key_variable "$variable" || return
+  if [[ -n $aliases ]]; then
+    aliases=$(hosting_key_aliases "$aliases" "$template") || return
+  fi
   if [[ ! -d $repository ]]; then
     echo "hosting: $repository is no directory; give the consumer repository's checkout" >&2
     return 1
@@ -114,15 +147,19 @@ hosting_key_issue() {
   keys=$(hosting_gateway_keys "$template") || return
   held=$(jq --arg consumer "$consumer" '[(.keys // [])[] | select(.consumer == $consumer)]
     | length' <<<"$keys")
-  if ((held > 0)) && [[ -z $rotate ]]; then
+  if ((held > 0)) && [[ -n $aliases ]]; then
     echo "hosting: $consumer already holds a key; --rotate replaces it" >&2
     return 1
   fi
-  if ((held == 0)) && [[ -n $rotate ]]; then
-    echo "hosting: $consumer holds no key to rotate; issue one without --rotate" >&2
+  if ((held == 0)) && [[ -z $aliases ]]; then
+    echo "hosting: $consumer holds no key to rotate; issue one with --aliases" >&2
     return 1
   fi
-  description=$(hosting_key_description "$fnox" "$HOSTING_KEY_VARIABLE") || return
+  if [[ -z $aliases ]] && ! hosting_key_held "$fnox" "$variable"; then
+    echo "hosting: $fnox holds no $variable to rotate; give the variable it holds the key under" >&2
+    return 1
+  fi
+  description=$(hosting_key_description "$fnox" "$variable") || return
   if [[ -z $description ]]; then
     description="The ai-hosting model gateway's API key for $consumer, which it presents to"
     description+=" the gateway on gb10-2 as a bearer token. The gateway's operator issues it with"
@@ -137,12 +174,13 @@ hosting_key_issue() {
   fi
   hash=$(hosting_key_hash "$key") || return
   printf %s "$key" | fnox -c "$fnox" set --provider "$provider" "${options[@]}" \
-    "$HOSTING_KEY_VARIABLE" >/dev/null || return
-  keys=$(jq --arg consumer "$consumer" --arg class "$class" --arg sha256 "$hash" '
-    (. // {}) | .keys = if any((.keys // [])[]; .consumer == $consumer)
+    "$variable" >/dev/null || return
+  keys=$(jq --arg consumer "$consumer" --arg class "$class" --arg sha256 "$hash" \
+    --argjson aliases "${aliases:-null}" '
+    (. // {}) | .keys = if $aliases == null
             then [.keys[] | if .consumer == $consumer then .class = $class | .sha256 = $sha256
                             else . end]
-            else (.keys // []) + [{consumer: $consumer, class: $class, sha256: $sha256}] end' \
+            else (.keys // []) + [{$consumer, $class, $aliases, $sha256}] end' \
     <<<"$keys") || return
   hosting_key_write "$keys" "$template"
 }
@@ -165,8 +203,8 @@ hosting_key_revoke() {
   hosting_key_write "$keys" "$template"
 }
 
-# Prints a table of the consumers the key list holds a hash for, each with its class, in the key
-# list's order, or a line saying none does, after validating the key list.
+# Prints a table of the consumers the key list holds a hash for, each with its class and aliases, in
+# the key list's order, or a line saying none does, after validating the key list.
 hosting_key_list() {
   local keys
   keys=$(hosting_gateway_keys "$(hosting_gateway_template)") || return
@@ -174,9 +212,9 @@ hosting_key_list() {
     echo "no consumer holds a key; hosting key issue issues one"
     return
   fi
-  printf '%-24s %s\n' CONSUMER CLASS
-  jq -r '.keys[] | [.consumer, .class] | @tsv' <<<"$keys" |
-    while IFS=$'\t' read -r consumer class; do
-      printf '%-24s %s\n' "$consumer" "$class"
+  printf '%-36s %-12s %s\n' CONSUMER CLASS ALIASES
+  jq -r '.keys[] | [.consumer, .class, (.aliases | join(","))] | @tsv' <<<"$keys" |
+    while IFS=$'\t' read -r consumer class aliases; do
+      printf '%-36s %-12s %s\n' "$consumer" "$class" "$aliases"
     done
 }

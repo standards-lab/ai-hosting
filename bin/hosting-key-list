@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# hosting:summary=Lists the consumers holding a gateway key, with their class
+# hosting:summary=Lists the consumers holding a gateway key, with their class and aliases
 # `hosting key list`: validates compose/torii/keys.toml, then lists each consumer it holds a
-# hash for, with its class (hosting_key_list in lib/key.sh). Runs on any host, and changes
-# nothing. See docs/gateway.md.
+# hash for, with its class and aliases (hosting_key_list in lib/key.sh). Runs on any host, and
+# changes nothing. See docs/gateway.md.
 set -euo pipefail
 
 # shellcheck source=lib/hosting.sh
