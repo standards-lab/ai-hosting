@@ -81,7 +81,7 @@ recovered, but the live requests should cost well under $1.
 
 ## Progress
 
-slices 1, 2, 3, and 5 of 5 committed; slice 4 waits · standards — · spec — · editor —
+slices 5/5 committed · standards — · spec — · editor —
 - escalation, slice 4: when may the agent, vision, and audio rows stop, one at a time? now; the
   architect keeps the consumers idle
 - escalation, slice 4: the laptop is off the hosts' LAN, which the bench needs; replace the load
@@ -137,3 +137,6 @@ slices 1, 2, 3, and 5 of 5 committed; slice 4 waits · standards — · spec —
   reads holds only from `mise.bench.toml`'s `HOLDS`, so the agentgateway hold's reason sits away
   from `compose/torii/Dockerfile`. Decide whether the Dockerfile gains a See line, the standard
   is reworded, or `HOLDS` moves to `mise.toml`.
+- standards-lab · roadmap: a backlog goal to fix `vision-azure`'s rewrite, which answers Messages and
+  Responses with 400 on overflow: it drops `max_tokens` and sets `reasoning_effort` whatever the
+  format (`docs/findings/gateway.md`, gateway-overflow-v1.8.1).
