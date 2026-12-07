@@ -352,6 +352,10 @@ routes:
                   coalesce(llmRequest.reasoning_effort, llmRequest.reasoning.effort, "none") == "none"
                   ? llmRequest.top_p : fail("remove")
                 service_tier: 'fail("remove")'
+                input: >-
+                  coalesce(llmRequest.input.filter(i, !(default(i.type, "") == "reasoning"
+                  && coalesce(i.encrypted_content, "") == "" && size(coalesce(i.content, [])) > 0)),
+                  llmRequest.input)
                 stream_options: 'llmRequest.stream_options.filterKeys(k, k != "continuous_usage_stats")'
                 frequency_penalty: 'request.path.endsWith("/chat/completions") ? llmRequest.frequency_penalty : fail("remove")'
                 logit_bias: 'request.path.endsWith("/chat/completions") ? llmRequest.logit_bias : fail("remove")'
