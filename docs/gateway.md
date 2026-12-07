@@ -41,7 +41,7 @@ The requirements come from the coordinator's AI hosting note (standards-lab
 5. **Overflow to Azure AI Foundry** for agent, vision, and audio while the row is down or
    refusing, each reply marked `x-gateway-overflow: azure`; embedding has no cloud fallback, and
    nothing overflows under IL6 ([Overflow](#overflow)). Cloud spend is governed in Azure, by each
-   deployment's capacity and a Cost Management budget
+   deployment's capacity, Cost Management budgets that alert, and the subscription's spending limit
    ([Capacity and cloud spend](#capacity-and-cloud-spend)).
 6. **Telemetry with no content.** Traces, metrics, and logs in the stack's own stores, and a
    request log in Postgres holding metadata only ([Telemetry](#telemetry)).
@@ -543,10 +543,17 @@ When Azure can't be reached there is no reply to pass on, and the gateway answer
 ## Capacity and cloud spend
 
 Cloud spend is governed in Azure, not by the gateway: each deployment's capacity is its rate
-ceiling, and a Cost Management budget alerts on the month's spend. A change to a
-deployment or the budget is made with `az` and recorded here with its commands as run. The commands
-below ran from the laptop's `az` (2.90.0) on 2026-11-25, with `<account>` the Foundry account
-(`AZURE_FOUNDRY_ACCOUNT` in fnox) and `<group>` its resource group.
+ceiling, and Cost Management budgets alert on the month's spend. A change to a deployment or a
+budget is made with `az` and recorded here with its commands as run. Except where a date is given,
+the commands below ran from the laptop's `az` (2.90.0) on 2026-11-25, with `<account>` the Foundry
+account (`AZURE_FOUNDRY_ACCOUNT` in fnox) and `<group>` its resource group.
+
+**The only cap is Azure's spending limit.** The subscription runs on a $50 monthly Visual Studio
+credit. Once it is spent, the limit disables every deployment for the rest of the month: `frontier`
+stops answering, and agent, vision, and audio lose their overflow. Nothing stops spend before that.
+The gateway counts requests, not cost, and both budgets only send alerts. `frontier` and the
+overflow draw on the same credit, so the control the gateway does have is which keys list `frontier`
+([Aliases](#aliases)).
 
 **Capacity.** A unit of capacity is 1,000 tokens a minute, with a request limit that grows with it;
 Azure answers 429 past either, which an overflow provider's health policy turns into an eviction
@@ -681,16 +688,14 @@ answered 200 with `OnceUpgradeIsAvailable`, but GETs went on reading `NoAutoUpgr
 sent again, answered the same, and the GET read `OnceUpgradeIsAvailable` about 14 minutes later,
 the tier still `Free Tier`. A read right after the PATCH doesn't show it.
 
-**The frontier budget.** The subscription runs on a Visual Studio credit with a spending limit:
-spend that reaches it disables every deployment for the rest of the month, the overflow included,
-and gpt-5.2's output costs $14 per 1M tokens. `gateway-overflow` covers the whole group and can't
-tell the frontier model's spend from the overflow's, so `frontier`, $20 a month on the same group,
-alerts the same owners and address at 100% of actual spend on gpt-5.2's three GlobalStandard
-meters alone; gpt-5-mini's spend, under the same product, stays out. The budget filters on the
-`ResourceGuid` dimension, which carries the meter ID: the API stores any dimension name without
-checking it, and the group's Cost Management dimensions list no `MeterId`, while a cost query
-grouped by `Meter` and `ResourceGuid` paired each meter's name with its ID on prices.azure.com. The
-IDs are those of `GPT 5.2 inp Gl 1M Tokens`, `GPT 5.2 opt Gl 1M Tokens`, and
+**The frontier budget.** gpt-5.2's output costs $14 per 1M tokens. `gateway-overflow` covers the
+whole group and can't tell the frontier model's spend from the overflow's, so `frontier`, $20 a
+month on the same group, alerts the same owners and address at 100% of actual spend on gpt-5.2's
+three GlobalStandard meters alone; gpt-5-mini's spend, under the same product, stays out. The budget
+filters on the `ResourceGuid` dimension, which carries the meter ID: the API stores any dimension
+name without checking it, and the group's Cost Management dimensions list no `MeterId`, while a cost
+query grouped by `Meter` and `ResourceGuid` paired each meter's name with its ID on
+prices.azure.com. The IDs are those of `GPT 5.2 inp Gl 1M Tokens`, `GPT 5.2 opt Gl 1M Tokens`, and
 `GPT 5.2 cd inp Gl 1M Tokens`. It was put on 2026-12-04 from the same `az`, as `gateway-overflow`
 was:
 
@@ -907,7 +912,8 @@ What the gateway task settled, beyond what the sections above give:
 - **Embedding has no cloud fallback** ([Overflow](#overflow)); its unrouted Azure deployment is
   deleted.
 - **Cloud spend is governed in Azure, not by the gateway:** each deployment's capacity is the rate
-  ceiling and a Cost Management budget alerts on spend, so no key has a token budget. Rejected: the
+  ceiling, Cost Management budgets alert on spend, and the subscription's spending limit is the only
+  cap, so no key has a token budget. Rejected: the
   per-key token budgets the gateway first charged, among them the bulk class's 1,000,000-token
   Block; per-key USD budgets (more to maintain, and a spent Block key is refused on the
   self-hosted rows too); and counting tokens per backend, which needs a rate-limit service
