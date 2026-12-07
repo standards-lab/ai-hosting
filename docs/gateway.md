@@ -207,6 +207,9 @@ the key list adds it.
 - **`require`, not `deny`.** The rule is `require: '"agent" in apiKey.aliases'`. A `deny` whose
   expression errors doesn't deny, while a `require` that errors refuses, so a key with no `aliases`
   is refused everywhere.
+- **Before the buckets.** A refused request draws on no bucket, so a key that doesn't list
+  `embedding` can't spend the bucket every embedding caller shares
+  ([gateway-key-aliases](findings/gateway.md#gateway-key-aliases)).
 
 ### The key procedure
 

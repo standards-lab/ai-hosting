@@ -12,12 +12,13 @@ ai-hosting's `fnox.toml`, and go-ai's, consumer `go-ai` in the interactive class
 `fnox.toml`, which [the gateway document](../gateway.md#keys) names. No key is printed here. Each
 key was read once with `fnox get AI_GATEWAY_TOKEN`, in its repository, into a file of mode 0600 in
 a scratch directory, `bulk.key` and `interactive.key`, which the commands read.
+[gateway-key-aliases](#gateway-key-aliases) also used a throwaway key of its own.
 
 ## Tools
 
 | Tool | Version |
 | --- | --- |
-| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), v1.7.0 in every other cell |
+| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181) and [gateway-key-aliases](#gateway-key-aliases), v1.7.0 in every other cell |
 | vLLM | v0.34.0, each row as its class profile renders it |
 | GuideLLM | 0.8.1, in the bench environment ([bench/README.md](../../bench/README.md)) |
 | curl | 8.23.0, the laptop's |
@@ -934,6 +935,67 @@ The 35,549 earlier rows were all there. Mimir held `up` at 1 for `instance="tori
 - **Another consumer's load.** From 16:26:58Z to 16:34:18Z the request log held 1,931 requests from
   `capstone-data-intelligence`, a bulk key, each under its own name: 1,769 to embedding, 132 to
   vision, and 30 to audio, every one a 200 from its row. No interactive key sent a request in that
-  time, so an interactive key's attribution is shown on the mocks alone.
+  time, so this cell shows an interactive key's attribution on the mocks alone;
+  [gateway-key-aliases](#gateway-key-aliases) shows it live.
 - **No reply carried the overflow marker,** so nothing went to Azure. The larger retry isn't yet
   shown on a live row, which takes stopping one.
+
+## gateway-key-aliases
+
+Each key held to the aliases its entry lists ([the gateway document](../gateway.md#aliases)), on
+2026-12-07: first in a container on the laptop, then live on gb10-2.
+
+**On the laptop,** at 16:41Z, the config as `hosting_gateway_render` prints it ran on agentgateway
+v1.8.1 without the telemetry, the database, or the UI, and with three throwaway interactive keys:
+one listing all four aliases, one listing `agent` alone, and one with no `aliases` in its metadata,
+which the render would refuse.
+
+| Key | agent `/models` | vision, audio, and embedding `/models` | tokenize |
+| --- | --- | --- | --- |
+| all four | 200 | 200 | reached the embedding row, which answered 400 to a body sent with no JSON content type |
+| `agent` alone | 200 | 403 | 403 |
+| no `aliases` | 403 | 403 | 403 |
+
+The `agent` key then sent 300 requests to embedding's `/models` and 1,250 to vision's, past
+vision's interactive bucket of 1,200. Every one got 403 and none 429, and the key listing all four
+still got 200 on embedding.
+
+**Live,** gb10-2's clone checked out `a2cb2be` and ran `hosting gateway render` at 16:45:25Z, with
+no `down` or `up`. The rendered config differed from the one before it only by the eight keys'
+`aliases`, each agent, vision, audio, and embedding, and the five routes' rules. Torii loaded it at
+16:45:27Z.
+
+A throwaway key, consumer `alias-check` in the interactive class listing `agent` alone, was then
+added to the clone's key list, uncommitted, and rendered at 16:45:49Z. Each key sent
+[torii-smoke](#torii-smoke)'s `/models` and minimal requests, and one tokenize request:
+
+```sh
+printf 'Authorization: Bearer %s\n' "$(<throwaway.key)" | curl -s -H @- \
+  -H 'content-type: application/json' -w ' %{http_code}\n' \
+  --data '{"model":"embedding","prompt":"ping","add_special_tokens":true}' \
+  http://gb10-2:3000/embedding/v1/tokenize
+```
+
+| Request | `ai-hosting`, all four aliases, 16:45:54Z | `alias-check`, `agent` alone, 16:45:52Z |
+| --- | --- | --- |
+| agent `/models` and chat | 200, 200 | 200, 200 |
+| vision `/models` and chat | 200, 200 | 403, 403 |
+| audio `/models` and chat | 200, 200 | 403, 403 |
+| embedding `/models` and embeddings | 200, 200 | 403, 403 |
+| tokenize | 200, a count of 3 | 403 |
+
+The clone's committed key list was then restored and rendered at 16:45:57Z. From 16:46:00Z
+`alias-check` got 401 on all nine requests, as it had on agent's `/models` before its entry was
+added, and `ai-hosting` got 200 on all nine. `git status` listed no change in the clone.
+
+- **A key reaches the aliases it lists and no other.** Each refusal's body is `authorization
+  failed`. A path off the allow-list gives 403 too under an alias the key doesn't list
+  (`/vision/v1/nothing`, `/embedding/v1/detokenize`), and 404 under one it does
+  (`/agent/v1/metrics`).
+- **An interactive key is logged under its own name.** The request log held `alias-check`'s one chat
+  to a row, `default/agent` with status 200, under `alias-check`, and the access log carried
+  `key_name` `alias-check` on every request it sent while its key was live, each 403 included.
+- **No other consumer's key is shown live.** `capstone-data-intelligence`'s last request came at
+  16:42:17Z, before the render, and from the render to 16:57:00Z the request log held no request
+  from any consumer but these two. The other seven keys rest on the rendered config, where each
+  lists the same four aliases as `ai-hosting`.
