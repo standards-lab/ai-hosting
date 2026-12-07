@@ -1,6 +1,6 @@
 # The gateway
 
-Torii, the workspace's agentgateway v1.7.0 deployment, fronts the four vLLM rows from one compose
+Torii, the workspace's agentgateway v1.8.1 deployment, fronts the four vLLM rows from one compose
 stack on gb10-2, run from that host's clone of ai-hosting by the `hosting gateway` group. Each alias
 has its own base URL, `http://gb10-2:3000/<alias>/v1`, behind a key the `hosting key` group issues.
 This document holds the gateway's requirements, the reasoning behind each setting and amount, how
@@ -62,7 +62,7 @@ the observability services.
 
 | Service | Image | Publishes | Holds |
 | --- | --- | --- | --- |
-| Torii | `cr.agentgateway.dev/agentgateway` v1.7.0 | the consumer port, 3000, on gb10-2's tailnet address; the UI, 3001, on gb10-2's loopback | nothing; reads its config from the mounted directory |
+| Torii | `cr.agentgateway.dev/agentgateway` v1.8.1 | the consumer port, 3000, on gb10-2's tailnet address; the UI, 3001, on gb10-2's loopback | nothing; reads its config from the mounted directory |
 | Postgres | `postgres` 19.0-alpine | nothing | the request log |
 | OpenTelemetry Collector | `otel/opentelemetry-collector-contrib` | nothing | nothing |
 | Tempo | `grafana/tempo` | nothing | traces, 24 h |
@@ -101,7 +101,7 @@ embedding`), and the render gives it that alias's rendered row host and port.
 ### Route `ai`, not the `llm` section
 
 agentgateway serves models two ways: an inline `ai` backend on a route, or the top-level `llm`
-section. The gateway uses route `ai`. At v1.7.0 the `llm` section takes one path prefix for every
+section. The gateway uses route `ai`. At v1.8.1 the `llm` section takes one path prefix for every
 gateway it is attached to, so serving four aliases from it takes one port per alias, with each
 model authorized on its own listener; the spike trialled that form and it passed
 ([routing.md][f-routing], "The trial", "Final verdict", and "Realignment on route `ai`").
@@ -140,14 +140,15 @@ first with `"*"` last; the rest stay `detect` ([agentgateway.md][f-agentgateway]
 
 ### Dot segments
 
-agentgateway v1.7.0 matches the raw path and doesn't normalize dot segments: in the spike,
+By default agentgateway matches the raw path and doesn't normalize dot segments, at v1.8.1 as at
+v1.7.0 ([torii-v1.8.1](findings/gateway.md#torii-v181)): in the spike,
 `/agent/v1/../../metrics`, `/agent/v1/%2e%2e/%2e%2e/metrics`, and `/agent/v1/..%2f..%2fmetrics`
 each matched the agent route and reached gb10-1, where vLLM's own 404 protected its root routes
 ([agentgateway.md][f-agentgateway], "The paper inventory"). The consumer gateway's authorization
 rule denies a path containing `..` or matching `%2e` or `%2f` in either case, before routing. It
 refuses any `%2e` or `%2f`, a superset of the encoded dot segment, since no serving path holds
 either. A network rule can't do this, since the requests come from the gateway itself.
-agentgateway's path normalization (#4253) merged after v1.7.0
+v1.8 adds path normalization, `frontendPolicies.http.normalize`, which the gateway doesn't set
 ([watch register](watch.md#agentgateway-path-normalization)).
 
 ### Tokenize
@@ -307,9 +308,16 @@ refusal:
   is carried to Azure. Against a mock row in the spike, with no backoff the request whose two 503s
   evicted the row got its third 503 from the row, and with 20 ms it went to Azure; benchmark
   C-agent showed it live, 18 of 18 ([priority.md][f-priority], "Benchmark C-agent (behavior 9)").
+- **The retry's buffer.** From v1.8 the gateway holds a model request's body up to 32 MiB for a
+  retry, so a vision page or an audio clip is retried and carried to Azure as a short prompt is;
+  v1.7.0 held 64 KiB and returned the row's 503 for a larger body. The config leaves
+  `frontendPolicies.http.maxBufferSize` unset, since a lower limit would take the overflow from the
+  requests with images and audio. The cost is memory: each request in flight can hold its body
+  until it is answered ([torii-v1.8.1](findings/gateway.md#torii-v181)).
 - **Row health.** A reply is unhealthy on 503 or a failed connection, which has no reply and so no
   `response.code`. Two in a row evict the row for 5 s, and each later eviction lasts 5 s times the
-  evictions so far.
+  evictions so far. From v1.8 a client that hangs up before its reply doesn't count; at v1.7.0 two
+  in a row evicted a healthy row ([torii-v1.8.1](findings/gateway.md#torii-v181)).
 - **Azure health** is the row's with 429 added: Azure throttles a spent deployment with 429, and in
   benchmark C-agent an Azure group that stayed in rotation while it throttled took the alias's
   whole load during each row eviction. agentgateway's default for an `ai` backend of several groups
@@ -317,7 +325,7 @@ refusal:
 
 ### Route timeouts
 
-agentgateway v1.7.0 sets no request timeout unless a route's `timeout` policy gives one: its
+agentgateway v1.8.1 sets no request timeout unless a route's `timeout` policy gives one: its
 `requestTimeout` runs from the request's arrival to the reply's headers, and doesn't bound a
 streamed reply's body. A streamed reply's headers come as soon as the row takes the request, so
 the timeout bounds a reply that isn't streamed, as docinfer's pages aren't
@@ -608,7 +616,7 @@ The rendered config holds no secret, and neither does any file the render writes
 
 The Collector is the stack's one telemetry ingress, on the compose network only; it publishes no
 port. Torii sends it spans and the access log over OTLP gRPC at `otel-collector:4317`, under
-`frontendPolicies.tracing` and `frontendPolicies.accessLog.otlp`; v1.7.0 deprecates the
+`frontendPolicies.tracing` and `frontendPolicies.accessLog.otlp`; v1.8.1 deprecates the
 `config.tracing` form, which carries the same settings. The Collector also scrapes Torii's stats
 port, and its own metrics with go-web-service's `prometheus/self` receiver at `2e31ca4`. It sends
 traces to Tempo, metrics to Mimir, and logs to Loki, and Grafana has a datasource for each. The
@@ -627,13 +635,16 @@ address for it.
   `Retry-After`, the one place a client's 429 or 503 shows it; `overflow`, the reply's overflow
   marker; and `key_name`, the admitting key's consumer, absent on a 401. Each line goes to Torii's
   stdout and, as an OTLP log record with the same fields, to Loki, where Grafana's Loki datasource
-  queries it. No line holds prompt or completion content: agentgateway logs none by default, and
-  none of the three fields reads the body.
-- **The request log.** Every request also writes one row of `request_logs` in Postgres, which the
-  UI's Logs and Analytics pages read. `llm: metadata` stores the request's metadata, usage,
-  timing, and cost, and no prompt or completion content. `agentgateway.user` is set to the key's
-  consumer, so it fills the indexed column the UI filters and groups by. A row also holds the
-  caller's address and the endpoint.
+  queries it; the record's body is the method, path, and status. No line holds prompt or completion
+  content: agentgateway logs none by default, and none of the three fields reads the body.
+- **The request log.** Every model request sent on to a row or to Azure also writes one row of
+  `request_logs` in Postgres, which the UI's Logs and Analytics pages read; a request the gateway
+  answers itself, such as `/models`, a 401, or a bucket's 429, writes none. `llm: metadata` stores
+  the request's metadata, usage, timing, and cost, and no prompt or completion content.
+  `agentgateway.user` is set to the key's consumer, so it fills the indexed column the UI filters
+  and groups by. The config sets it because v1.8's default user no longer reads the key's name, and
+  the keys carry no owner for it to read instead. A row also holds the caller's address and the
+  endpoint.
 
 ### The UI and Grafana
 
@@ -694,7 +705,7 @@ changes.
 
 ## Open gaps
 
-What the gateway leaves open at v1.7.0, each by decision.
+What the gateway leaves open at v1.8.1, each by decision.
 
 ### Admission on `/metrics`
 
@@ -717,30 +728,31 @@ vision (evidence 6)"). On the live gateway with the vision row's dense pages, an
 beside 60 bulk streams had its first token in 20 s, then took 142 s to its last beside 31 bulk
 pages, with no preemption
 ([gateway-priority-vision](findings/gateway.md#gateway-priority-vision)). Holding interactive
-latency under bulk load needs a cap on bulk's concurrency. v1.7.0's only in-flight cap,
+latency under bulk load needs a cap on bulk's concurrency. v1.8.1's only in-flight cap,
 `maxConcurrentRequests`, counts every request on a port, whatever its key, so the bulk consumer
 bounds its own concurrency ([watch register](watch.md#agentgateway-concurrency-cap-per-key)).
 Bunrei, the bulk key's consumer, keeps at most 4 vision, 32 transcription, 4 extraction, and 4
 embeddings requests in flight per replica, set by its configuration's `bounds` block.
 
-## Other limits of v1.7.0
+## Other limits of v1.8.1
 
 ### Eviction and overflow under load
 
 - **Under saturation, eviction sends nearly the whole load to Azure, and its growth has no cap.**
   Every request in an eviction's window goes to Azure: in benchmark C-agent, 2,944 requests reached
   Azure in 60 s while the row answered 89. Each eviction lasts 5 s times the evictions so far, with
-  no cap until a config reload builds the backends again, so after a long outage or overload a
-  row can stay out for minutes after it is back; `hosting gateway down`, then `up`, returns it at
-  once ([watch register](watch.md#agentgateway-eviction-growth-without-a-cap)).
+  no cap until the row gives a healthy reply or a config reload builds the backends again, so after
+  a long outage or overload a row can stay out for minutes after it is back; `hosting gateway down`,
+  then `up`, returns it at once ([watch
+  register](watch.md#agentgateway-eviction-growth-without-a-cap)).
 - **With both groups evicted,** the load balancer still picks an evicted provider rather than
   none, so a request can reach a row that is still out. When Azure's 429s evicted its group while
   the agent row was stopped, the next 72 requests went to the row, each a 503 within 2 s
   ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent)).
-- **A body over 64 KiB isn't retried,** since the gateway buffers 64 KiB for a retry: vision images
-  and audio clips get the row's 503 until two failures evict it. With a Strix Halo host powered
-  down, each of those attempts waited out a connect timeout of about 11 s
-  ([priority.md][f-priority], "A row down (behaviors 7, 8)").
+- **A powered-down host is slow to overflow.** In the spike, with a Strix Halo host powered down,
+  each attempt waited out a connect timeout of about 11 s ([priority.md][f-priority], "A row down
+  (behaviors 7, 8)"), so the request whose two failed attempts evict the row reaches Azure only
+  after both.
 - **The queue limit counts every key alike.** vLLM's `--max-num-queued-reqs` doesn't know a key,
   so a bulk flood also refuses interactive requests, which then overflow.
 - **A streamed request's refusal doesn't reach the gateway.** vLLM can refuse a streamed request

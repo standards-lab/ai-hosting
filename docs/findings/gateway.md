@@ -17,7 +17,7 @@ a scratch directory, `bulk.key` and `interactive.key`, which the commands read.
 
 | Tool | Version |
 | --- | --- |
-| agentgateway | v1.7.0, `cr.agentgateway.dev/agentgateway`, the stack's pin |
+| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), v1.7.0 in every other cell |
 | vLLM | v0.34.0, each row as its class profile renders it |
 | GuideLLM | 0.8.1, in the bench environment ([bench/README.md](../../bench/README.md)) |
 | curl | 8.23.0, the laptop's |
@@ -856,3 +856,80 @@ What torii-frontier's rewrite needs on the `gpt-5.2` provider:
   on either format.
 
 [gpt-5.2]: https://developers.openai.com/api/docs/models/gpt-5.2
+
+## torii-v1.8.1
+
+The gateway smoke after Torii's move from agentgateway v1.7.0 to v1.8.1, on 2026-12-07, with what
+the release changes for the gateway. The live checks ran under the bulk key alone. What needs a
+failing row ran on the laptop against mock backends, so no row was stopped.
+
+**On mock backends.** The config as `hosting_gateway_render` prints it, with every row's host
+replaced by one mock and every Azure host by another, without TLS, two throwaway keys, one of each
+class, and no telemetry export. From 15:31Z it ran on one Postgres 19.0 under v1.7.0, then v1.8.1,
+then v1.7.0 again; the table's later cases ran after that, under each version in turn:
+
+```sh
+docker run -d --name m-agw --network agwmock -p 127.0.0.1:3900:3000 -p 127.0.0.1:3901:3001 \
+  -e AZURE_FOUNDRY_ACCOUNT=x -v "$PWD/c:/config:ro" \
+  -v "$PWD/azkey:/run/secrets/azure-foundry-key:ro" \
+  cr.agentgateway.dev/agentgateway:v1.8.1 -f /config/config.yaml
+```
+
+| Case | v1.7.0 | v1.8.1 |
+| --- | --- | --- |
+| The row answering 503, a 111-byte chat body | 2 attempts to the row, the third to Azure, 200 | the same |
+| The same, 200,100 bytes | 1 attempt, the row's 503 | 2 attempts to the row, the third to Azure, 200 |
+| The same, 5,000,086 bytes | 1 attempt, the row's 503 | 2 attempts to the row, the third to Azure, 200 |
+| Two clients hanging up before a reply, then a request | Azure answers it: the row is evicted | the row answers it |
+| The row at 503 and Azure at 429, both evicted | every request goes to the row | the same |
+| The vLLM priority sent to the row, interactive and bulk | 0 and 10 | the same |
+| The request log's user, interactive and bulk | each key's consumer | the same |
+| `/models` past bulk's 600 | 429, with no row in the request log | the same |
+| Audio in a Responses request on overflow | 400, "failed to parse Responses request" | the same |
+| A Responses reply cut off on overflow | `incomplete_details.reason` `max_tokens` | the same |
+
+- **The database rolls back.** v1.8.1 added one table, `_agentgateway_budget_migrations`, and left
+  the request log's tables as they were. v1.7.0 then started on that database and went on writing
+  rows.
+- **Dot segments, at v1.8.1.** With the gateway's authorization rule, the spike's three requests got
+  403. Without it, all three matched the agent route, so the raw path is still what is matched, and
+  the route's allow-list answered 404. With `frontendPolicies.http.normalize` set to `dotSegment`,
+  `rejectEscapedSlash`, and `decodeUnreserved` in the rule's place, they got 404, 404, and 400.
+
+**The redeploy.** The request log held 35,549 rows, the last from 12:17:19Z. gb10-2's clone checked
+out `acba171`, and from 16:24:21Z `hosting gateway render`, `up`, and `status` ran with no `down`
+before them. The rendered config was byte for byte the one v1.7.0 ran. Torii was ready at 16:24:32Z,
+and `status` listed all seven containers running. `up` also recreated Loki and Mimir, whose
+containers predated the clone's pins, 3.7.11 and 3.2.7; both kept their earlier data.
+
+**The smoke,** [torii-smoke](#torii-smoke)'s commands, from 16:24:46Z. Each alias's `/models`
+answered 200 and listed itself, and each minimal request answered 200. The request log, by
+torii-smoke's query:
+
+| User | Route | Operation | Status | Endpoint |
+| --- | --- | --- | --- | --- |
+| `ai-hosting` | `default/agent` | chat | 200 | gb10-1:8000 |
+| `ai-hosting` | `default/vision` | chat | 200 | gb10-2:8001 |
+| `ai-hosting` | `default/audio` | chat | 200 | framework:8002 |
+| `ai-hosting` | `default/embedding` | embeddings | 200 | framework-2:8003 |
+
+The 35,549 earlier rows were all there. Mimir held `up` at 1 for `instance="torii:15020"` at
+16:25:04Z, and Loki held the new access log lines, with `service_version` 1.8.1 and `key_name`
+`ai-hosting`.
+
+**Beyond the smoke,** under the same key:
+
+- **Formats and usage.** On agent, vision, and audio, a streamed chat that didn't ask for usage, a
+  Messages request, and a Responses request each answered 200; each stream carried one usage object,
+  and each request's row held its input and output tokens. `POST /embedding/v1/tokenize` answered
+  200 with a count of 3 for `"ping"`.
+- **A body over 64 KiB.** A vision request of 79,119 bytes, holding
+  [`cfr-1240x1754.png`](../../bench/probe/cfr-1240x1754.png), answered 200 from the row in 2.2 s.
+- **Refusals.** No key got 401, the three dot-segment requests 403, and `/agent/v1/metrics`,
+  `/embedding/v1/detokenize`, and an unrouted path 404.
+- **A client's hang-up.** Two chats to agent cut off at 2 s, from 16:25:19Z, were logged with the
+  reason `DownstreamDisconnect`, and the next request was the row's, with no overflow marker.
+- **The bucket.** [gateway-buckets](#gateway-buckets)' 610 requests on vision, at 16:26:24Z, got 600
+  answers of 200 and 10 of 429, while agent answered the same key 200.
+- **No reply carried the overflow marker,** so nothing went to Azure. The larger retry isn't yet
+  shown on a live row, which takes stopping one.

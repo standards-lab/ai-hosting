@@ -65,7 +65,7 @@ and
 
 - **Kind:** deprecation.
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, the image pinned in
-  [`compose/torii/Dockerfile`](../compose/torii/Dockerfile) (v1.7.0).
+  [`compose/torii/Dockerfile`](../compose/torii/Dockerfile) (v1.8.1).
 - **Relies on:** the gateway's four routes, `/<alias>/v1` on the `consumer` port, each with an
   inline `ai` backend
   ([`compose/torii/config.template.yaml`](../compose/torii/config.template.yaml);
@@ -74,7 +74,7 @@ and
   docs recommend for path-based routing (routing.md, "Realignment on route `ai`"). The entry
   watches whether route `ai` is deprecated after all, and whether it goes the way `binds` went:
   deprecated before the replacement could express everything it did.
-- **Evidence**, at v1.7.0. For route `ai` staying a supported form:
+- **Evidence**, at v1.8.1. For route `ai` staying a supported form:
   - The current docs recommend routing-based configuration for path-based LLM routing. The
     decision table in `content/docs/standalone/latest/documentation/llm/configuration-modes.md`
     (agentgateway/website, last edited 2026-11-10, `d35d036`) has the row "Do you need custom,
@@ -122,7 +122,7 @@ and
   project still needs from route `ai`, such as route retries or `ai.groups` (agentgateway.md, "The
   paper inventory"), and record what `llm` must gain for parity.
 - **State:** watching.
-- **Last checked:** 2026-11-24T23:16Z, `mise run watch`: every line as recorded, at v1.7.0, the
+- **Last checked:** 2026-12-07T16:28Z, `mise run watch`: every line as recorded, at v1.8.1, the
   latest release.
 
 ## agentgateway `llm` serving several base URLs on one port
@@ -134,9 +134,10 @@ and
   `http://gb10-2:3000/<alias>/v1` base URLs from `llm` rather than from route `ai`. This is the
   migration trigger: the gateway stays on route `ai`, the documented form for path-based routing,
   until `llm` can express the same base URLs.
-- **Evidence:** the spike's task `routing` (routing.md, "The trial"): at v1.7.0, `llm.pathPrefix`
+- **Evidence:** the spike's task `routing` (routing.md, "The trial"), at v1.7.0: `llm.pathPrefix`
   is one string, the one prefix for every gateway the section is attached to, so the trial told
-  the four aliases apart by port, each model authorized on its own listener.
+  the four aliases apart by port, each model authorized on its own listener. It is still one string
+  at v1.8.1.
 - **Upstream:** Kubernetes has it: agentgateway#2973 lets an HTTPRoute with a path-prefix rule
   instantiate a further model router on the same listener, which `AgentgatewayModel`s bind to. No
   issue asks for it in the standalone `llm` section (survey of every issue and pull request,
@@ -153,40 +154,42 @@ and
   moving the gateway to it: the same `/<alias>/v1` base URLs, served by the `llm` section, against
   re-checking its body handling (the always-passthrough entry below).
 - **State:** watching.
-- **Last checked:** 2026-11-24T23:16Z, `mise run watch`: as recorded, at v1.7.0.
+- **Last checked:** 2026-12-07T16:28Z, `mise run watch`: as recorded, at v1.8.1.
 
 ## agentgateway always-passthrough for `llm` models
 
 - **Kind:** capability.
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, as above.
 - **Wants:** a release with #4185, "(breaking) llm: fix passthrough to proper override known
-  types", merged 2026-10-27 at `2a7c2ec`, after v1.7.0's tag. At v1.7.0 a model's `passthrough`
-  decides only how unknown paths are handled: the `llm` section parses chat completions, messages,
-  responses, and embeddings as typed requests, refuses a format its provider doesn't list with 400,
-  and adds `stream_options.include_usage` to streams (routing.md, "Behavior 2: the pass-through
+  types", merged 2026-10-27 at `2a7c2ec`; v1.8.0 is the first. At v1.7.0 a model's `passthrough`
+  decided only how unknown paths were handled: the `llm` section parsed chat completions, messages,
+  responses, and embeddings as typed requests, refused a format its provider doesn't list with 400,
+  and added `stream_options.include_usage` to streams (routing.md, "Behavior 2: the pass-through
   matrix"). #4185 restores `passthrough` to its documented meaning, always pass through, and is
   marked breaking.
-- **Evidence:** the pull request's description; v1.7.0's tag is behind its merge commit. The
-  typed parsing has a cost on route `ai` too. On overflow, the gateway refuses audio in a
-  Responses request itself, with 400 "failed to parse Responses request: data did not match any
-  variant of untagged enum InputParam": translating the request for the Azure provider's Chat
-  Completions parses an input part the typed form lacks. With the rows up, the row's provider
-  lists `responses`, and the request passes through (priority.md, "The tiers on Azure (behavior
-  10)").
+- **Evidence:** the pull request's description, and v1.8.0's release notes: a model that sets
+  `passthrough` passes every request through unparsed. The typed parsing has a cost on route `ai`
+  too. On overflow, the gateway refuses audio in a Responses request itself, with 400 "failed to
+  parse Responses request: data did not match any variant of untagged enum InputParam": translating
+  the request for the Azure provider's Chat Completions parses an input part the typed form lacks.
+  With the rows up, the row's provider lists `responses`, and the request passes through
+  (priority.md, "The tiers on Azure (behavior 10)"). v1.8.1 gives the same 400
+  ([torii-v1.8.1](findings/gateway.md#torii-v181)).
 - **Upstream:**
   - `upstream agentgateway/agentgateway#4185 = merged` always-passthrough restored.
 - **Watched:**
-  - `release-contains agentgateway/agentgateway 2a7c2ec473a221c643ff5c3adab77351bac65e71 = absent`
+  - `release-contains agentgateway/agentgateway 2a7c2ec473a221c643ff5c3adab77351bac65e71 = present`
     the latest release carries the merge.
 - **Parity:** the release carrying it, read in its notes for what `passthrough: detect` now does.
 - **Action:** this applies to the typed route types the gateway's `ai.routes` name (Chat
   Completions, Messages, Responses, and embeddings), and to the `llm` form if the gateway moves to
-  it. On the release carrying it, re-check the gateway's body handling on every alias: the formats
-  each provider lists, whether streams still gain `include_usage`, and whether usage is still read
-  for the access log and the request log; then decide `passthrough` per model.
-- **State:** watching.
-- **Last checked:** 2026-11-24T23:16Z, `mise run watch`: as recorded; v1.7.0, the latest
-  release, doesn't carry the merge.
+  it. The gateway's body handling was re-checked at v1.8.1 and is unchanged: each row answers the
+  formats its provider lists, streams still gain `include_usage`, and the request log still reads
+  usage ([torii-v1.8.1](findings/gateway.md#torii-v181)). The gateway has no `llm` model to set
+  `passthrough` on; if it moves to the `llm` form, decide it per model then.
+- **State:** available in a release, v1.8.0.
+- **Last checked:** 2026-12-07T16:28Z, `mise run watch`: v1.8.1, the latest release, carries the
+  merge.
 
 ## agentgateway UI links Logs and Analytics only with an `llm` section
 
@@ -196,10 +199,11 @@ and
   (`frontendPolicies.accessLog.database`), whatever form the routes take. On this config, route
   `ai` backends and no `llm` section, both pages work but the sidebar doesn't link them, so they
   load only by URL, at `/ui/llm/logs` and `/ui/llm/analytics`.
-- **Evidence:** at v1.7.0 the sidebar shows its LLM pages only when `hasLlm`, which is
-  `Boolean(config.data.llm)`, true only when the config has an `llm` section
-  (`ui/src/components/Shell.tsx`, 102). The spike's priority walkthrough, step 5, found no link and
-  loaded both pages by URL (priority.md, "Results" under "Slice 4 · walkthrough").
+- **Evidence:** at v1.8.1 the sidebar shows its LLM pages only when `hasLlm`, which reads
+  `config.llm` from the UI's `/api/runtime` (`sections?.llm ?? true`, `ui/src/components/Shell.tsx`,
+  79), true only when the config has an `llm` section; Torii's answers `"llm":false`. v1.7.0 read
+  the same condition from the config itself. The spike's priority walkthrough, step 5, found no link
+  and loaded both pages by URL (priority.md, "Results" under "Slice 4 · walkthrough").
 - **Upstream:** agentgateway#3860 reports the same symptom in Kubernetes mode (the pages reachable
   by URL, missing from the navigation), with a maintainer's comment that logging and analytics were
   designed for standalone. Nothing upstream names standalone route `ai`; the facts above are for
@@ -207,24 +211,26 @@ and
   - `upstream agentgateway/agentgateway#3860 = open` Logs and Analytics missing from the
     navigation, Kubernetes mode.
 - **Watched:**
-  - `text agentgateway/agentgateway ui/src/components/Shell.tsx Boolean(config.data.llm) = present`
+  - `text agentgateway/agentgateway ui/src/components/Shell.tsx sections?.llm ?? true = present`
     the sidebar's condition at the latest release; its absence is the change to read.
 - **Parity:** a release whose sidebar links Logs and Analytics on a config with a request log and
   no `llm` section.
 - **Action:** on that release, drop the by-URL note from the gateway document
   ([`gateway.md`](gateway.md#the-ui-and-grafana)).
 - **State:** watching.
-- **Last checked:** 2026-11-24T23:16Z, `mise run watch`: as recorded, at v1.7.0.
+- **Last checked:** 2026-12-07T16:28Z, `mise run watch`: at v1.8.1 the condition is written
+  differently and means the same, so the watched line now reads the new text.
 
 ## agentgateway eviction growth without a cap
 
 - **Kind:** other.
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, as above.
-- **Wants:** an upper bound on how long a repeatedly evicted endpoint stays out. At v1.7.0 each
+- **Wants:** an upper bound on how long a repeatedly evicted endpoint stays out. At v1.8.1 each
   eviction lasts its `duration` times the number of evictions so far, 5 s, 10 s, 15 s on, with no
-  cap, until a config reload builds the backends again and clears the count (`http/health.rs`,
-  read in the source). The eviction fields at v1.7.0 are `duration`, `restoreHealth`,
-  `consecutiveFailures`, and `healthThreshold` (`schema/config.md`); none bounds the growth.
+  cap, until a healthy reply clears the count or a config reload builds the backends again
+  (`http/health.rs` and `types/loadbalancer.rs`, read in the source). The eviction fields are
+  `duration`, `restoreHealth`, `consecutiveFailures`, and `healthThreshold` (`schema/config.md`);
+  none bounds the growth.
 - **Evidence:** the row and Azure health policies in
   [`compose/torii/config.template.yaml`](../compose/torii/config.template.yaml)
   (`&row-health`, `&azure-policies`); the spike's finding, priority.md, "Benchmark C-agent
@@ -237,44 +243,49 @@ and
   config reload, or `hosting gateway down` then `up`, is how a row is returned at once, and
   [`gateway.md`](gateway.md#eviction-and-overflow-under-load) records the gap.
 - **State:** watching.
-- **Last checked:** 2026-11-24T23:16Z, `mise run watch`: the entry listed, with no line to read.
+- **Last checked:** 2026-12-07T16:28Z, `mise run watch`: the entry listed, with no line to read;
+  v1.8.1's source read by hand, unchanged from v1.7.0's.
 
 ## agentgateway path normalization
 
 - **Kind:** capability.
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, as above.
 - **Wants:** a release with #4253, "feat(http): add normalization", merged 2026-11-02 at
-  `d7e9f0d`, after v1.7.0's tag. It adds `frontendPolicies.http.normalize`, path normalization
+  `d7e9f0d`; v1.8.0 is the first. It adds `frontendPolicies.http.normalize`, path normalization
   rules applied before route matching (`mergeSlash`, `dotSegment`, `decodeUnreserved`,
   `rejectEscapedSlash`, `unescapeSlash`), whose normalized path is used for routing, policies, and
   the upstream request.
-- **Evidence:** at v1.7.0 agentgateway matches the raw path and doesn't normalize dot segments:
-  the spike's `/agent/v1/../../metrics`, `/agent/v1/%2e%2e/%2e%2e/metrics`, and
-  `/agent/v1/..%2f..%2fmetrics` matched the agent route and reached gb10-1 (agentgateway.md,
-  "The paper inventory"). The gateway refuses them with its own authorization rule
-  ([`gateway.md`](gateway.md#dot-segments)), which refuses any `%2e` or `%2f`, a superset.
+- **Evidence:** by default agentgateway matches the raw path and doesn't normalize dot segments: the
+  spike's `/agent/v1/../../metrics`, `/agent/v1/%2e%2e/%2e%2e/metrics`, and
+  `/agent/v1/..%2f..%2fmetrics` matched the agent route and reached gb10-1 (agentgateway.md, "The
+  paper inventory"). The gateway refuses them with its own authorization rule
+  ([`gateway.md`](gateway.md#dot-segments)), which refuses any `%2e` or `%2f`, a superset. At
+  v1.8.1, with mock backends and without that rule, `normalize` set to `dotSegment`,
+  `decodeUnreserved`, and `rejectEscapedSlash` answered the three requests 404, 404, and 400, none
+  reaching a row ([torii-v1.8.1](findings/gateway.md#torii-v181)).
 - **Upstream:**
   - `upstream agentgateway/agentgateway#4253 = merged` path normalization, closing #1023.
 - **Watched:**
-  - `release-contains agentgateway/agentgateway d7e9f0d1f14d6e0b59bca4f0a46a96a856ad03e6 = absent`
+  - `release-contains agentgateway/agentgateway d7e9f0d1f14d6e0b59bca4f0a46a96a856ad03e6 = present`
     the latest release carries the merge.
-  - `text agentgateway/agentgateway schema/config.json dotSegment = absent` the `normalize`
+  - `text agentgateway/agentgateway schema/config.json dotSegment = present` the `normalize`
     field's `dotSegment` value in the latest release's schema.
 - **Parity:** a release whose `normalize` takes `dotSegment` and `rejectEscapedSlash`, read in its
   schema and notes.
 - **Action:** weigh setting `normalize` on the consumer gateway beside or in place of the
   authorization rule, and prove it with the spike's three requests; update
   [`gateway.md`](gateway.md#dot-segments).
-- **State:** watching.
-- **Last checked:** 2026-11-24T23:16Z, `mise run watch`: as recorded; v1.7.0, the latest
-  release, doesn't carry the merge.
+- **State:** available in a release, v1.8.0. The gateway keeps its authorization rule until the
+  choice is weighed.
+- **Last checked:** 2026-12-07T16:28Z, `mise run watch`: v1.8.1, the latest release, carries the
+  merge, and its schema has `dotSegment`.
 
 ## agentgateway concurrency cap per key
 
 - **Kind:** capability.
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, as above.
 - **Wants:** a cap on the requests one key has in flight at once, so a bulk key can't fill a row's
-  batch beside the interactive keys. At v1.7.0 the only in-flight cap is
+  batch beside the interactive keys. At v1.8.1 the only in-flight cap is
   `frontendPolicies.http.maxConcurrentRequests`, one count per bind, across every key
   ([`gateway.md`](gateway.md#bulk-concurrency)).
 - **Evidence:** the spike's benchmark D: priority took interactive vision ahead of bulk's waiting
@@ -283,8 +294,8 @@ and
   bulk consumer: Bunrei keeps at most 4 vision, 32 transcription, 4 extraction, and 4 embeddings
   requests in flight per replica, set by its `bounds` block.
 - **Upstream:** #3350 adds a `concurrencyLimit` policy, in-flight requests per CEL key, accepted on
-  routes, gateways, and `llm.policies`.
-  - `upstream agentgateway/agentgateway#3350 = open` in-flight requests per CEL key.
+  routes, gateways, and `llm.policies`. It merged on 2026-12-04, after v1.8.1's tag.
+  - `upstream agentgateway/agentgateway#3350 = merged` in-flight requests per CEL key.
 - **Watched:**
   - `text agentgateway/agentgateway schema/config.json concurrencyLimit = absent` the policy in the
     latest release's schema.
@@ -293,7 +304,7 @@ and
 - **Action:** weigh a bulk cap at the gateway on the agent and vision routes against the bulk
   consumer's own bound, and update [`gateway.md`](gateway.md#bulk-concurrency).
 - **State:** watching.
-- **Last checked:** 2026-11-24T23:16Z, `mise run watch`: as recorded; v1.7.0, the latest
+- **Last checked:** 2026-12-07T16:28Z, `mise run watch`: #3350 has merged; v1.8.1, the latest
   release, has no `concurrencyLimit`.
 
 ## A gfx1151 MIOpen find database in vLLM's ROCm image
@@ -314,14 +325,14 @@ and
   `therock-10.0` tag doesn't hold the merge (its compare is diverged); `therock-10.1` and
   `therock-10.2` do. vLLM v0.34.0 builds its ROCm image on `ROCM_SDK_VERSION=10.0.0`, so the pinned
   image predates the databases. Upstream, the gfx1151 database still reports 658 find-database
-  workspace mismatches once its DBSync test runs (rocm-libraries#16420), and #15618 would refresh
-  the shipped gfx1151 databases with newer measurements. vllm#37472 reported vLLM hanging on
-  gfx1151 for want of a solver database, and was closed after a maintainer served a nightly image
-  there.
+  workspace mismatches once its DBSync test runs (rocm-libraries#16420). #15618, merged 2026-12-01
+  at `ee77f6d`, refreshes the shipped gfx1151 databases with newer measurements; `therock-10.2`
+  doesn't hold it. vllm#37472 reported vLLM hanging on gfx1151 for want of a solver database, and
+  was closed after a maintainer served a nightly image there.
 - **Upstream:**
   - `upstream ROCm/rocm-libraries#10050 = merged` the gfx1151 and gfx1200 system databases.
   - `upstream ROCm/rocm-libraries#16420 = open` gfx1151's find-database workspace mismatches.
-  - `upstream ROCm/rocm-libraries#15618 = open` newer measurements layered over the shipped
+  - `upstream ROCm/rocm-libraries#15618 = merged` newer measurements layered over the shipped
     databases, gfx1151's among them.
   - `upstream vllm-project/vllm#37472 = closed` vLLM on gfx1151 without MIOpen's solver database.
 - **Watched:**
@@ -338,6 +349,6 @@ and
   fails, keep FAST and report the failure upstream in `ROCm/rocm-libraries`, with the image, the
   probe, and MIOpen's error, then add the report's upstream line here.
 - **State:** watching.
-- **Last checked:** 2026-11-25T18:50Z, `mise run watch`: as recorded; vLLM v0.34.0, the latest
+- **Last checked:** 2026-12-07T16:28Z, `mise run watch`: #15618 has merged; vLLM v0.34.0, the latest
   release, builds on `ROCM_SDK_VERSION=10.0.0`, and `therock-10.2`, the latest TheRock tag,
   carries the databases.

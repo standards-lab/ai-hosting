@@ -1,7 +1,7 @@
 # The gateway
 
 This note records where each part of the gateway comes from. The gateway is Torii, the workspace's
-agentgateway v1.7.0 deployment: a compose stack running on gb10-2 from ai-hosting's clone, with the
+agentgateway v1.8.1 deployment: a compose stack running on gb10-2 from ai-hosting's clone, with the
 `gateway` group that runs it and the `key` group that issues its consumers' keys. [The gateway
 document](../docs/gateway.md) holds the requirements, the reasoning behind each setting and amount,
 the key procedure, how the stack is operated, and the open gaps. The [watch
@@ -14,7 +14,7 @@ go-web-service's at `2e31ca4`.
 | Part in ai-hosting | Source |
 | --- | --- |
 | The root `compose.yml`, the project `gateway`, and its `include:` list | `gateway/compose.yml`; go-web-service's `compose.yml` |
-| `compose/torii.yml`, and a one-line Dockerfile whose `FROM` is the v1.7.0 pin | `gateway/agentgateway.yml`; the pin from `gateway/agentgateway/deploy.env:6` |
+| `compose/torii.yml`, and a one-line Dockerfile whose `FROM` is agentgateway's pin | `gateway/agentgateway.yml`; the first pin, v1.7.0, from `gateway/agentgateway/deploy.env:6` |
 | Torii's config template, `compose/torii/config.template.yaml`, the key list `keys.toml`, and the overflow switches `overflow.toml` | `gateway/agentgateway/config.yaml`; the key-hash form from `scripts/agentgateway-deploy.sh` |
 | Postgres | `gateway/postgres.yml`, `gateway/postgres/Dockerfile` |
 | The Collector, Tempo, and Grafana | `gateway/otel-collector.yml`, `gateway/tempo.yml`, `gateway/grafana.yml`, and their directories |
