@@ -50,3 +50,9 @@ consumer = "capstone-data-intelligence-mikoshi"
 class = "interactive"
 aliases = ["agent", "vision", "audio", "embedding"]
 sha256 = "852699ca1b73c4a1f7f0012fa2d17ae9ec17b66085afd21ce4cdb96023d2c719"
+
+[[keys]]
+consumer = "spike-go-harness"
+class = "interactive"
+aliases = ["agent", "frontier"]
+sha256 = "4ab9c36d13e990956912e607e5417581a9bb787fbb0671764a672f58876bc7ff"
