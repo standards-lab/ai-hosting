@@ -81,7 +81,7 @@ recovered, but the live requests should cost well under $1.
 
 ## Progress
 
-slices 5/5 committed · standards — · spec — · editor —
+slices 5/5 committed · standards done · spec — · editor —
 - escalation, slice 4: when may the agent, vision, and audio rows stop, one at a time? now; the
   architect keeps the consumers idle
 - escalation, slice 4: the laptop is off the hosts' LAN, which the bench needs; replace the load
