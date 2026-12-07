@@ -19,9 +19,9 @@ agentgateway is the product, and the image, its config schema, and its behavior 
 Torii is this repository's configuration and operation of it, on gb10-2:
 
 - **One address per alias:** each alias is at `http://gb10-2:3000/<alias>/v1`, routed to the row
-  that serves it.
+  that serves it, or for `frontier` to gpt-5.2 on Azure AI Foundry.
 - **Keys:** a key for each consumer, in the interactive or bulk class, with the class's priority
-  and request buckets.
+  and request buckets, and the aliases it may use.
 - **Overflow:** a fallback to Azure AI Foundry for agent, vision, and audio while their row is
   out.
 - **A request log:** in Postgres, one row for each request it forwards.

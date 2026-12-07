@@ -12,13 +12,14 @@ ai-hosting's `fnox.toml`, and go-ai's, consumer `go-ai` in the interactive class
 `fnox.toml`, which [the gateway document](../gateway.md#keys) names. No key is printed here. Each
 key was read once with `fnox get AI_GATEWAY_TOKEN`, in its repository, into a file of mode 0600 in
 a scratch directory, `bulk.key` and `interactive.key`, which the commands read.
-[gateway-key-aliases](#gateway-key-aliases) also used a throwaway key of its own.
+[gateway-key-aliases](#gateway-key-aliases) and [gateway-frontier](#gateway-frontier) each also used
+a throwaway key of its own.
 
 ## Tools
 
 | Tool | Version |
 | --- | --- |
-| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181) and [gateway-key-aliases](#gateway-key-aliases), v1.7.0 in every other cell |
+| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), [gateway-key-aliases](#gateway-key-aliases), and [gateway-frontier](#gateway-frontier), v1.7.0 in every other cell |
 | vLLM | v0.34.0, each row as its class profile renders it |
 | GuideLLM | 0.8.1, in the bench environment ([bench/README.md](../../bench/README.md)) |
 | curl | 8.23.0, the laptop's |
@@ -727,12 +728,12 @@ held its last value until Mimir's staleness window passed, and was gone at 13:36
 ## foundry-frontier-direct
 
 What the Foundry account's `gpt-5.2` deployment does with the requests Torii's `frontier` alias
-will send it; the deployment backs no route yet. The requests went directly to the account's
-`/openai/v1` endpoint, the base each Azure provider uses
-([the gateway document](../gateway.md#overflow)), not through the gateway. 23 requests ran from
-the laptop from 2026-12-04T23:40:28Z to 23:41:18Z. The key and the account name were read with
-`fnox get`, in ai-hosting, into shell variables, and the key reached curl on its standard input.
-The runner, `send.sh`, as run, with its scratch directory dropped from the paths:
+sends it, measured before the alias was routed ([gateway-frontier](#gateway-frontier)). The requests
+went directly to the account's `/openai/v1` endpoint, the base each Azure provider uses ([the
+gateway document](../gateway.md#overflow)), not through the gateway. 23 requests ran from the laptop
+from 2026-12-04T23:40:28Z to 23:41:18Z. The key and the account name were read with `fnox get`, in
+ai-hosting, into shell variables, and the key reached curl on its standard input. The runner,
+`send.sh`, as run, with its scratch directory dropped from the paths:
 
 ```sh
 AZURE_FOUNDRY_KEY=$(fnox get AZURE_FOUNDRY_KEY)
@@ -842,8 +843,8 @@ account name.
 - **A client's bound holds** on both: `length` on chat, `incomplete` with `max_output_tokens` on
   Responses, each at exactly the bound.
 - **The default effort is `none`,** as OpenAI's [gpt-5.2 model page][gpt-5.2] gives it ("none
-  (default), low, medium, high and xhigh"). At `none` the deployment accepts sampling; at any
-  other effort it refuses `top_p` and any `temperature` other than 1. `minimal`, which the model page
+  (default), low, medium, high and xhigh"). At `none` the deployment accepts sampling; at any other
+  effort it refuses `top_p` and any `temperature` other than 1. `minimal`, which the model page
   doesn't list, was accepted on chat.
 
 What torii-frontier's rewrite needs on the `gpt-5.2` provider:
@@ -999,3 +1000,128 @@ added, and `ai-hosting` got 200 on all nine. `git status` listed no change in th
   16:42:17Z, before the render, and from the render to 16:57:00Z the request log held no request
   from any consumer but these two. The other seven keys rest on the rendered config, where each
   lists the same four aliases as `ai-hosting`.
+
+## gateway-frontier
+
+The `frontier` alias ([the gateway document](../gateway.md#frontier)) on 2026-12-07: the list its
+rewrite drops, its route on mock backends on the laptop, then live on gb10-2 against the `gpt-5.2`
+deployment.
+
+**The field list.** The fields vLLM's request classes define and OpenAI's request types don't, at
+the rows' vLLM release and the latest openai-python. OpenAI's types declare `stream` on a subclass:
+
+```sh
+fields() {
+  curl -fsSL "https://raw.githubusercontent.com/$1" |
+    awk -v c="^class $2\\\\(" '$0 ~ c {f = 1; next} /^[^ ]/ {f = 0} f' |
+    grep -oP '^    \K[a-z]\w*(?=: )' | grep -vx stream | sort -u
+}
+vllm=vllm-project/vllm/v0.34.0/vllm/entrypoints/openai
+openai=openai/openai-python/v3.65.0/src/openai/types
+comm -23 <(fields $vllm/chat_completion/protocol.py ChatCompletionRequest) \
+  <(fields $openai/chat/completion_create_params.py CompletionCreateParamsBase) >chat
+comm -23 <(fields $vllm/responses/protocol.py ResponsesRequest) \
+  <(fields $openai/responses/response_create_params.py ResponseCreateParamsBase) >responses
+sort -u chat responses
+```
+
+It gave 47 fields on chat and 31 on Responses, 54 in all. Five of them, `frequency_penalty`,
+`logit_bias`, `presence_penalty`, `seed`, and `stop`, are Responses' alone and OpenAI's own on chat.
+The template drops the other 49 on both. vLLM's `StreamOptions` adds one nested field,
+`continuous_usage_stats`.
+
+**On mock backends,** from 17:05Z, the config as `hosting_gateway_render` prints it ran on
+agentgateway v1.8.1 without the telemetry, the database, or the UI, with throwaway keys, every row's
+host replaced by one mock, and Azure's by another, without TLS, that recorded each body:
+
+| Case | What the mock Azure got, or the client |
+| --- | --- |
+| Every field of vLLM's `ChatCompletionRequest`, then of its `ResponsesRequest` | no field of the list, nor `service_tier` or `max_tokens` |
+| `max_tokens` 64; with `max_completion_tokens` 32; with `max_completion_tokens` null | `max_completion_tokens` 64; 32; 64 |
+| `max_tokens` on Responses | neither it nor `max_completion_tokens` |
+| `temperature` and `top_p` with no effort, `none`, or null, on chat and Responses | both kept |
+| The same at `low`, on chat and Responses | both dropped |
+| None of the rewritten fields | none added |
+| `stream_options` of `continuous_usage_stats` alone, streaming | `include_usage` alone on chat, which the gateway adds; `{}` on Responses |
+| `input` with a stored reasoning item, an encrypted one, and one of text alone | the first two, unchanged |
+| A client `model` of `gpt-5-mini`: in the body, twice in the body, in the query, or sent as `text/plain` | the model `gpt-5.2` |
+| GET, PUT, and DELETE on the two paths; Messages, completions, embeddings, audio, `responses/<id>`, and other paths | the client gets 404, and nothing is sent on |
+| Azure answering 429, 503, 500, then 401, six requests each | each client gets that status and body with the mock's `retry-after: 17`, after one attempt, and no row gets a request |
+| Azure stopped, four requests | each client gets 503, `connection timed out`, after 11 s |
+| Azure holding an unstreamed reply for 400 s | 200 at 400.0 s |
+| Messages, with its path opened for the test | 400, "missing field `max_tokens`" |
+| The same, with the `max_tokens` rule removed too | a Responses body, `max_tokens` as `max_output_tokens`, and a thinking budget of 1,024 as `reasoning.effort` `low` with the client's `temperature` kept. The mock's bare reply then failed the translation back, 502, so the reply's form isn't shown |
+
+**Live,** gb10-2's clone rendered `949eee4` at 17:10:52Z, then `5051b45` at 17:15:12Z, with no
+`down` or `up`. Apart from the `frontier` route, the only change to the rendered config was
+`frontier` in `ai-hosting`'s aliases. The requests went from the laptop under the bulk key, each
+with an output bound, as [foundry-frontier-direct](#foundry-frontier-direct)'s runner sent them but
+to `http://gb10-2:3000/frontier/v1`. Tokens are prompt, completion, and reasoning:
+
+| Request | At | Tokens | Answer |
+| --- | --- | --- | --- |
+| chat | 17:11:23Z | 12, 8, 0 | 200, `stop` |
+| chat, streamed, without asking for usage | 17:11:25Z | 12, 8, 0 | 200, the usage in the last chunk |
+| chat, `tool_choice` `required` | 17:11:26Z | 128, 18, 0 | 200, `get_weather` for Oslo |
+| chat, `max_tokens` 16 | 17:11:27Z | 14, 16, 0 | 200, `length` at 16 |
+| chat, `max_tokens` 64 and `max_completion_tokens` 20 | 17:11:28Z | 14, 20, 0 | 200, `length` at 20 |
+| chat, `temperature` 0.7 and `top_p` 0.9 | 17:11:29Z | 12, 8, 0 | 200 |
+| the same, `reasoning_effort` `low` | 17:11:30Z | 12, 8, 0 | 200 |
+| chat, `service_tier` `priority` | 17:11:31Z | 12, 8, 0 | 200, `service_tier` `default` |
+| chat, the model `gpt-5-mini`; again with it in the query | 17:11:33Z, 17:12:10Z | 12, 8, 0 | 200, the model `gpt-5.2-2025-12-11` |
+| chat, streamed, with `top_k`, `min_p`, `repetition_penalty`, `ignore_eos`, `priority`, `chat_template_kwargs`, `skip_special_tokens`, `continuous_usage_stats`, `seed`, and a null `stop` | 17:11:33Z | 12, 8, 0 | 200 |
+| chat, as go-ai sends the agent row a tool's result: `reasoning_content`, effort `medium`, and sampling | 17:12:04Z | 162, 17, 0 | 200 |
+| Responses | 17:11:36Z | 12, 9, 0 | 200, `completed` |
+| Responses, streamed | 17:11:37Z | 12, 9, 0 | 200, the usage in the last event |
+| Responses, streamed, `stream_options.continuous_usage_stats` | 17:11:38Z | 12, 9, 0 | 200 |
+| Responses, sampling | 17:11:39Z | 12, 9, 0 | 200 |
+| Responses, sampling, effort `low`, and `service_tier` `priority` | 17:11:40Z | 12, 9, 0 | 200, `service_tier` `default` |
+| Responses, the model `gpt-5-mini`, with `max_tokens`, `top_k`, `min_p`, `ignore_eos`, `priority`, `chat_template_kwargs`, `stop`, `seed`, and both penalties | 17:11:41Z | 12, 9, 0 | 200, the model `gpt-5.2` |
+| Responses, foundry-frontier-direct's `resp-reasoning`, `store` false | 17:11:44Z | 69, 59, 37 | 200, a reasoning item with 1,848 characters of `encrypted_content`, then `get_weather` |
+| its follow-up, the reasoning sent back | 17:12:03Z, 17:15:24Z | 148, 39, 0 and 148, 40, 0 | 200, Tromsø's weather |
+
+What the deployment refused, each a 400 with Azure's own body:
+
+| Request | At | Error |
+| --- | --- | --- |
+| chat, `max_tokens` 1, [torii-smoke](#torii-smoke)'s request | 17:11:03Z | "Could not finish the message because max_tokens or model output limit was reached." |
+| chat, `stop` | 17:12:04Z | "Unsupported parameter: 'stop' is not supported with this model." |
+| chat, `logit_bias` | 17:12:05Z | "Unsupported parameter: 'logit_bias' is not supported with this model." |
+| chat, `logprobs` at effort `low` | 17:12:07Z | "Unsupported parameter: 'logprobs' is not supported with this model." |
+| Responses, a follow-up holding the agent row's reasoning as text, as go-ai's `resend_reasoning_text` sends it | 17:12:27Z | "Invalid 'input[1].content': array too long. Expected an array with maximum length 0, but got an array with length 1 instead." |
+
+`logprobs` at no effort, `seed`, `n` 2, and both penalties on chat were accepted. The last refusal
+is why `5051b45` drops such a reasoning item. On it, the same body, which the agent row had answered
+itself, got 200 at 17:15:18Z, and so did a second session begun on the agent row, at 17:15:19Z.
+
+**The smoke,** at 17:15:48Z on `5051b45`: torii-smoke's commands with `frontier` added to both
+loops, and `max_tokens` 16 in place of 1. All five aliases' `/models` listed themselves, all five
+minimal requests answered 200, and Mimir held `up` at 1 for `instance="torii:15020"`. `frontier`'s:
+
+```sh
+printf 'Authorization: Bearer %s\n' "$(<bulk.key)" | curl -s -o /dev/null -H @- \
+  -H 'content-type: application/json' -w "frontier %{http_code}\n" \
+  --data '{"model":"frontier","messages":[{"role":"user","content":"ping"}],"max_tokens":16}' \
+  http://gb10-2:3000/frontier/v1/chat/completions
+```
+
+**A key that doesn't list it.** A throwaway key, `alias-check`, interactive and listing `agent`
+alone, was added to the clone's key list, uncommitted, and rendered at 17:15:41Z. It got 200 on
+agent, and 403, `authorization failed`, on `frontier`'s `/models`, chat, and Responses. With the
+committed list restored and rendered at 17:15:46Z it got 401 on all of them, and `git status` listed
+no change in the clone.
+
+- **The alias works on both formats,** streamed and not, with tool calls and encrypted reasoning,
+  and takes the rows' requests. No reply carried `x-gateway-overflow`.
+- **Nothing but `gpt-5.2` is reached.** Live, GET on the two paths, DELETE on Responses, and
+  Messages, completions, embeddings, transcriptions, `responses/<id>`, and `metrics` each got 404,
+  and no key got 401.
+- **The log attributes it.** The request log held 41 rows for `default/frontier`, all under
+  `ai-hosting` with provider `azure` and model `gpt-5.2`: 34 answered 200, each with its tokens,
+  streamed ones included, and 7 answered 400. The 34 used 1,236 prompt and 489 completion tokens,
+  which the log prices at $0.0090.
+- **Another consumer's traffic held.** From `a2cb2be`'s load at 16:45:27Z, where
+  [gateway-key-aliases](#gateway-key-aliases) saw no other consumer, to 17:18:00Z, the log held 21
+  requests from `capstone-data-intelligence-mikoshi`, an interactive key, all from 17:12:06Z on: 16
+  to agent and 5 to embedding. Every one was a 200 from its row, before and after the renders at
+  17:15Z. No other consumer sent one, so the other six keys rest on the rendered config.
