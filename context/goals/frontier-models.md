@@ -83,6 +83,8 @@ recovered, but the live requests should cost well under $1.
 slices 1, 2, 3, and 5 of 5 committed; slice 4 waits · standards — · spec — · editor —
 - escalation, slice 4: when may the agent, vision, and audio rows stop, one at a time? now; the
   architect keeps the consumers idle
+- escalation, slice 4: the laptop is off the hosts' LAN, which the bench needs; replace the load
+  cells with a few requests per alias, or wait for the LAN? awaiting the architect
 
 ## Decisions
 
