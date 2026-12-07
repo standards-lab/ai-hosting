@@ -75,10 +75,12 @@ hosting_gateway_keys() {
 
 # Prints Torii's config rendered from the template, the class profiles, the key list, and
 # the overflow switches, holding each key's hash and no secret. Validates every input first,
-# printing each error at once: the template's routes, each serving one alias, the one its rendered
-# authorization rule asks the key for; each class profile (hosting_profile_validate); the key list
-# (hosting_gateway_keys); the switches, one true or false for each alias with an Azure group; and
-# one row for each route's alias across the profiles. Fails, printing nothing, when any is invalid.
+# printing each error at once: the template's routes (route_errors in lib/gateway.jq), each serving
+# one alias, the one its rendered authorization rule asks the key for; each class profile
+# (hosting_profile_validate); the key list (hosting_gateway_keys); the switches, one true or false
+# for each alias with an Azure group behind its row; and one row for each route's alias across the
+# profiles, or none for an alias the template routes to Azure alone. Fails, printing nothing, when
+# any is invalid.
 hosting_gateway_render() {
   local fail=0 template rows='[]' class profile name keys overflow
   hosting_yq --version >/dev/null || return

@@ -133,11 +133,11 @@ test_issue_refuses_an_alias_the_template_does_not_route_before_any_effect() {
   cp "$keys" "$tmp/keys.before"
   run_hosting key issue mikoshi interactive "$consumer" --variable AI_GATEWAY_TOKEN \
     --aliases agent,speech
-  assert_refused 'key issue: aliases[1]: "speech" is none of agent, vision, audio, embedding' \
+  assert_refused 'key issue: aliases[1]: "speech" is none of agent, vision, audio, embedding, frontier' \
     "$tmp/keys.before"
   run_hosting key issue mikoshi interactive "$consumer" --variable AI_GATEWAY_TOKEN \
     --aliases agent,
-  assert_refused 'key issue: aliases[1]: "" is none of agent, vision, audio, embedding' \
+  assert_refused 'key issue: aliases[1]: "" is none of agent, vision, audio, embedding, frontier' \
     "$tmp/keys.before"
 }
 

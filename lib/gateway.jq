@@ -5,8 +5,15 @@
 
 include "profile";
 
-# Whether the route is an alias's: its backend is an `ai` backend whose first group is the row.
+# Whether the route is an alias's: its backend is an `ai` backend, whose first group is the alias's
+# row, or its Azure deployment when it has no row (azure_only).
 def alias_route: .backends[0].ai != null;
+
+# Whether the route is an alias's with no row: the provider its first group holds declares itself
+# Azure's, with `providerOverride: azure`.
+def azure_only:
+  alias_route
+  and .backends[0].ai.groups[0].providers[0].provider.custom.providerOverride == "azure";
 
 # The aliases the template routes, which a key may list.
 def routed_aliases: [.routes[] | select(alias_route) | .name];
@@ -17,21 +24,35 @@ def backend_aliases:
   .name as $name | [.backends[]? | if .ai != null then $name else .host end] | unique;
 
 # The errors of the template's routes: each route serves one alias, the one its authorization rule
-# asks the key for.
+# asks the key for; a host backend's alias has a row; and an alias with no row has one group of one
+# provider, which names its deployment as the model.
 def route_errors:
   routed_aliases as $aliases
+  | [.routes[] | select(azure_only) | .name] as $rowless
   | .routes[]
   | backend_aliases as $served
+  | [.name // "a route with no name"] as $path
   | if ($served | length) != 1 or ($served - $aliases) != [] then
-      problem([.name // "a route with no name"];
-        "a route's backends serve one alias, one of \($aliases | join(", "))")
+      problem($path; "a route's backends serve one alias, one of \($aliases | join(", "))")
+    elif (alias_route | not) and ($served - $rowless) == [] then
+      problem($path; "a host backend names an alias with a row, and \($served[0]) has none")
+    elif azure_only then
+      .backends[0].ai.groups as $groups
+      | (if [$groups[].providers[]] | length != 1 then
+           problem($path; "an alias with no row has one group of one provider")
+         else empty end),
+        (if $groups[0].providers[0].provider.custom.model | type != "string" or . == "" then
+           problem($path; "an alias with no row names its deployment, the provider's model")
+         else empty end)
     else empty end;
 
 # The key classes the template defines, one template key each.
 def key_classes: [.gateways.consumer.apiKey.keys[].metadata.class];
 
-# The aliases whose route has an Azure group, each of which the overflow switches turn on or off.
-def switchable: [.routes[] | select(.backends[0].ai.groups | length > 1) | .name];
+# The aliases whose route has an Azure group behind its row's, each of which the overflow switches
+# turn on or off.
+def switchable:
+  [.routes[] | select((azure_only | not) and (.backends[0].ai.groups | length > 1)) | .name];
 
 # The errors of a key's alias list, at the path given, with the aliases the template routes: a list
 # of one or more of them.
@@ -80,27 +101,34 @@ def key_errors($classes; $aliases):
 def overflow_errors($aliases):
   (. // {}) as $doc
   | ($doc | keys_unsorted[] as $key | select($aliases | index([$key]) | not) | $key
-     | problem([.]; "no alias with an Azure group; the switches are \($aliases | join(", "))")),
+     | problem([.];
+         "no alias with an Azure group behind its row; the switches are \($aliases | join(", "))")),
     ($aliases[] as $alias
      | if ($doc | has($alias) | not) then problem([$alias]; "required, true or false")
        elif ($doc[$alias] | type) != "boolean" then problem([$alias]; "true or false")
        else empty end);
 
 # The errors of the rows (each class profile's rows, as {alias, port, model}) for the template's
-# alias routes: each route's alias is one row's.
+# alias routes: each route's alias is one row's, or no row's when the route is azure_only.
 def row_errors($rows):
   .routes[] | select(alias_route) | .name as $alias
   | [$rows[] | select(.alias == $alias)] as $matches
-  | if ($matches | length) == 0 then problem([$alias]; "no class profile has a row with this alias")
+  | if azure_only then
+      if ($matches | length) > 0 then
+        problem([$alias];
+          "a class profile has a row with this alias, which the template routes to Azure alone")
+      else empty end
+    elif ($matches | length) == 0 then problem([$alias]; "no class profile has a row with this alias")
     elif ($matches | length) > 1 then problem([$alias]; "more than one class profile has this alias")
     else empty end;
 
 # The rendered config: the template, each alias route's row provider at its host and its row's
 # port, its /v1/models answer listing the alias with its row's model as root, and its Azure group
-# dropped when the alias's switch is off; each host backend that names an alias, at that alias's
-# row host and port; each route's authorization rule, which refuses a key that doesn't list the
-# route's alias; and one key a [[keys]] entry, its class's template key with the entry's hash,
-# consumer, and aliases.
+# dropped when the alias's switch is off; an alias with no row, its Azure provider as the template
+# has it and its deployment as root; each host backend that names an alias, at that alias's row host
+# and port; each route's authorization rule, which refuses a key that doesn't list the route's
+# alias; and one key a [[keys]] entry, its class's template key with the entry's hash, consumer, and
+# aliases.
 def render($rows; $keys; $overflow):
   .gateways.consumer.apiKey.keys as $templates
   | .gateways.consumer.apiKey.keys = [
@@ -115,16 +143,18 @@ def render($rows; $keys; $overflow):
   | .routes |= map(
       if alias_route then
         .name as $alias
-        | ($rows[] | select(.alias == $alias)) as $row
+        | (if azure_only then {model: .backends[0].ai.groups[0].providers[0].provider.custom.model}
+           else $rows[] | select(.alias == $alias) end) as $served
         | (.policies.directResponse.conditional[]
            | select(.condition == "request.path == \"/v1/models\"") | .body)
           = ({object: "list",
-              data: [{id: $alias, object: "model", owned_by: "gateway", root: $row.model}]}
+              data: [{id: $alias, object: "model", owned_by: "gateway", root: $served.model}]}
              | tojson)
-        | .backends[0].ai.groups[0].providers[0].hostOverride += ":\($row.port)"
+        | if azure_only then .
+          else .backends[0].ai.groups[0].providers[0].hostOverride += ":\($served.port)" end
         | if ($overflow // {})[$alias] == false then .backends[0].ai.groups |= .[:1] else . end
       else . end)
-  | ([.routes[] | select(alias_route)
+  | ([.routes[] | select(alias_route and (azure_only | not))
       | {key: .name, value: .backends[0].ai.groups[0].providers[0].hostOverride}]
      | from_entries) as $hosts
   | .routes[].backends[] |= if has("host") then .host = $hosts[.host] else . end;

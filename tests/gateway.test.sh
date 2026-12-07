@@ -124,7 +124,8 @@ test_each_route_requires_its_alias_of_the_key() {
 vision {"rules":[{"require":"\"vision\" in apiKey.aliases"}]}
 audio {"rules":[{"require":"\"audio\" in apiKey.aliases"}]}
 embedding {"rules":[{"require":"\"embedding\" in apiKey.aliases"}]}
-embedding-tokenize {"rules":[{"require":"\"embedding\" in apiKey.aliases"}]}'
+embedding-tokenize {"rules":[{"require":"\"embedding\" in apiKey.aliases"}]}
+frontier {"rules":[{"require":"\"frontier\" in apiKey.aliases"}]}'
 }
 
 test_a_route_added_to_the_template_gets_its_rule_beside_its_own() {
@@ -146,9 +147,9 @@ test_a_route_serving_no_one_alias_is_refused() {
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/config.template.yaml: answer: a route's backends serve one alias, one of agent, vision, audio, embedding
-hosting: compose/torii/config.template.yaml: metrics: a route's backends serve one alias, one of agent, vision, audio, embedding
-hosting: compose/torii/config.template.yaml: both: a route's backends serve one alias, one of agent, vision, audio, embedding"
+  assert_equal stderr "$err" "hosting: compose/torii/config.template.yaml: answer: a route's backends serve one alias, one of agent, vision, audio, embedding, frontier
+hosting: compose/torii/config.template.yaml: metrics: a route's backends serve one alias, one of agent, vision, audio, embedding, frontier
+hosting: compose/torii/config.template.yaml: both: a route's backends serve one alias, one of agent, vision, audio, embedding, frontier"
 }
 
 test_a_key_with_no_aliases_an_empty_list_or_an_unknown_alias_is_refused() {
@@ -163,11 +164,11 @@ test_a_key_with_no_aliases_an_empty_list_or_an_unknown_alias_is_refused() {
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/keys.toml: keys[0].aliases: required, a list of one or more of agent, vision, audio, embedding
-hosting: compose/torii/keys.toml: keys[1].aliases: required, a list of one or more of agent, vision, audio, embedding
-hosting: compose/torii/keys.toml: keys[2].aliases: required, a list of one or more of agent, vision, audio, embedding
-hosting: compose/torii/keys.toml: keys[3].aliases[1]: \"speech\" is none of agent, vision, audio, embedding
-hosting: compose/torii/keys.toml: keys[4].aliases[0]: \"embedding-tokenize\" is none of agent, vision, audio, embedding"
+  assert_equal stderr "$err" "hosting: compose/torii/keys.toml: keys[0].aliases: required, a list of one or more of agent, vision, audio, embedding, frontier
+hosting: compose/torii/keys.toml: keys[1].aliases: required, a list of one or more of agent, vision, audio, embedding, frontier
+hosting: compose/torii/keys.toml: keys[2].aliases: required, a list of one or more of agent, vision, audio, embedding, frontier
+hosting: compose/torii/keys.toml: keys[3].aliases[1]: \"speech\" is none of agent, vision, audio, embedding, frontier
+hosting: compose/torii/keys.toml: keys[4].aliases[0]: \"embedding-tokenize\" is none of agent, vision, audio, embedding, frontier"
 }
 
 test_an_empty_key_list_renders_no_key() {
@@ -190,14 +191,15 @@ test_a_switch_off_drops_only_its_alias_azure_group() {
     "audio-row audio-azure"
 }
 
-test_every_switch_on_keeps_each_azure_group_and_embedding_has_none() {
+test_every_switch_on_keeps_each_azure_group_and_embedding_and_frontier_have_one_group() {
   use_fixtures
   render
   assert_equal groups "$(jq -r '.routes[] | select(.backends[0].ai) | "\(.name) \([.backends[0].ai.groups[].providers[].name]
     | join(","))"' <<<"$config")" "agent agent-row,agent-azure
 vision vision-row,vision-azure
 audio audio-row,audio-azure
-embedding embedding-row"
+embedding embedding-row
+frontier frontier-azure"
 }
 
 test_the_render_holds_no_secret() {
@@ -209,10 +211,10 @@ test_the_render_holds_no_secret() {
   [[ $out != *fixture-account* ]] || fail "the account's name is in the render"
   config=$(hosting_yq -o json '.' <<<"$out")
   # shellcheck disable=SC2016 # The config holds ${AZURE_FOUNDRY_ACCOUNT} unexpanded.
-  assert_equal "azure hosts" "$(jq -r '[.routes[].backends[0].ai.groups[1].providers[0].hostOverride
-    // empty] | unique | join(" ")' <<<"$config")" \
+  assert_equal "azure hosts" "$(jq -r '[.routes[].backends[0].ai.groups[]?.providers[].hostOverride
+    | select(contains("azure"))] | unique | join(" ")' <<<"$config")" \
     '${AZURE_FOUNDRY_ACCOUNT}.services.ai.azure.com:443'
-  assert_equal "azure key" "$(jq -c '[.routes[].backends[0].ai.groups[1].providers[0].policies
+  assert_equal "azure key" "$(jq -c '[.routes[].backends[0].ai.groups[]?.providers[].policies
     .backendAuth.key.value // empty] | unique' <<<"$config")" \
     '[{"file":"/run/secrets/azure-foundry-key"}]'
 }
@@ -263,22 +265,98 @@ EOF
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/overflow.toml: embedding: no alias with an Azure group; the switches are agent, vision, audio
+  assert_equal stderr "$err" "hosting: compose/torii/overflow.toml: embedding: no alias with an Azure group behind its row; the switches are agent, vision, audio
 hosting: compose/torii/overflow.toml: agent: true or false
 hosting: compose/torii/overflow.toml: audio: required, true or false"
 }
 
 test_a_route_whose_alias_no_profile_has_is_refused() {
+  local alias class
   use_fixtures
-  mkdir -p "$tmp/classes/gb10" "$tmp/classes/strix-halo"
-  cp "$fixture_classes/gb10/profile.toml" "$tmp/classes/gb10/"
-  hosting_yq -p toml -o toml 'del(.rows[0])' "$fixture_classes/strix-halo/profile.toml" \
-    >"$tmp/classes/strix-halo/profile.toml"
   HOSTING_PROFILES=$tmp/classes
+  for alias in agent vision audio embedding; do
+    for class in gb10 strix-halo; do
+      mkdir -p "$tmp/classes/$class"
+      hosting_yq -p toml -o toml "del(.rows[] | select(.alias == \"$alias\"))" \
+        "$fixture_classes/$class/profile.toml" >"$tmp/classes/$class/profile.toml"
+    done
+    render
+    assert_equal "$alias status" "$status" 1
+    assert_equal "$alias stdout" "$out" ""
+    assert_equal "$alias stderr" "$err" \
+      "hosting: classes: $alias: no class profile has a row with this alias"
+  done
+}
+
+test_frontier_lists_its_deployment_and_keeps_its_azure_host() {
+  use_fixtures
+  render
+  assert_equal status "$status" 0
+  assert_equal stderr "$err" ""
+  assert_equal models "$(route frontier '.policies.directResponse.conditional[0].body | fromjson
+    | [.data[] | "\(.id) \(.root)"] | join(",")')" "frontier gpt-5.2"
+  # shellcheck disable=SC2016 # The config holds ${AZURE_FOUNDRY_ACCOUNT} unexpanded.
+  assert_equal host "$(route frontier '.backends[0].ai.groups[0].providers[0].hostOverride')" \
+    '${AZURE_FOUNDRY_ACCOUNT}.services.ai.azure.com:443'
+}
+
+test_frontier_replies_carry_no_overflow_marker() {
+  use_fixtures
+  render
+  assert_equal status "$status" 0
+  assert_equal marked "$(jq -r '[.routes[] | select(.. | objects | has("x-gateway-overflow"))
+    | .name] | join(" ")' <<<"$config")" "agent vision audio"
+}
+
+test_a_frontier_switch_is_refused() {
+  use_fixtures
+  echo "frontier = true" >>"$HOSTING_GATEWAY/overflow.toml"
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: classes: audio: no class profile has a row with this alias"
+  assert_equal stderr "$err" "hosting: compose/torii/overflow.toml: frontier: no alias with an Azure group behind its row; the switches are agent, vision, audio"
+}
+
+test_an_alias_with_no_row_that_the_template_does_not_declare_azure_is_refused() {
+  use_fixtures
+  edit_template 'del(.routes[] | select(.name == "frontier")
+    | .backends[0].ai.groups[0].providers[0].provider.custom.providerOverride)'
+  render
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" ""
+  assert_equal stderr "$err" "hosting: classes: frontier: no class profile has a row with this alias"
+}
+
+test_a_row_whose_alias_the_template_routes_to_azure_alone_is_refused() {
+  use_fixtures
+  edit_template '(.routes[] | select(.name == "embedding")
+    | .backends[0].ai.groups[0].providers[0].provider.custom) +=
+      {"providerOverride": "azure", "model": "example"}
+    | del(.routes[] | select(.name == "embedding-tokenize"))'
+  render
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" ""
+  assert_equal stderr "$err" "hosting: classes: embedding: a class profile has a row with this alias, which the template routes to Azure alone"
+}
+
+test_an_alias_with_no_row_holds_one_provider_that_names_its_deployment() {
+  use_fixtures
+  edit_template '(.routes[] | select(.name == "frontier") | .backends[0].ai.groups) |=
+    (. + [{"providers": [{"name": "second"}]}] | del(.[0].providers[0].provider.custom.model))'
+  render
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" ""
+  assert_equal stderr "$err" "hosting: compose/torii/config.template.yaml: frontier: an alias with no row has one group of one provider
+hosting: compose/torii/config.template.yaml: frontier: an alias with no row names its deployment, the provider's model"
+}
+
+test_a_host_backend_naming_an_alias_with_no_row_is_refused() {
+  use_fixtures
+  edit_template '.routes += [{"name": "frontier-tokenize", "backends": [{"host": "frontier"}]}]'
+  render
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" ""
+  assert_equal stderr "$err" "hosting: compose/torii/config.template.yaml: frontier-tokenize: a host backend names an alias with a row, and frontier has none"
 }
 
 test_an_invalid_class_profile_is_refused() {
