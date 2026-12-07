@@ -1,11 +1,11 @@
 # The gateway
 
-Torii, the workspace's agentgateway deployment, fronts the four vLLM rows and one frontier
-model on Azure AI Foundry from one compose stack on gb10-2, run from that host's clone of ai-hosting
-by the `hosting gateway` group. Each alias has its own base URL, `http://gb10-2:3000/<alias>/v1`,
-behind a key the `hosting key` group issues. This document holds the gateway's requirements, the
-reasoning behind each setting and amount, how to issue keys and operate the stack, and the gaps it
-leaves open. The files are the settings' one home:
+Torii, the workspace's agentgateway deployment, fronts the four vLLM rows and one frontier model on
+Azure AI Foundry from one compose stack on gb10-2, run from that host's clone of ai-hosting by the
+`hosting gateway` group. Each alias has its own base URL, `http://gb10-2:3000/<alias>/v1`, behind a
+key the `hosting key` group issues. This document holds the gateway's requirements, the reasoning
+behind each setting and amount, how to issue keys and operate the stack, and the gaps it leaves
+open. The files are the settings' one home:
 
 - the stack: [`compose.yml`](../compose.yml), one [`compose/<service>.yml`](../compose) per
   service, and each service's `compose/<service>/Dockerfile`, whose `FROM` line is its pin;
@@ -85,7 +85,7 @@ route is created outside git.
 
 ## Routes
 
-One route per alias on the `consumer` gateway, and embedding's tokenize route
+The `consumer` gateway has one route per alias, and embedding's tokenize route
 ([Tokenize](#tokenize)). Each alias's route matches `/<alias>/v1` and below, rewrites the prefix to
 `/v1`, and sends the request to one `ai` backend. Except on `frontier`, which has no row
 ([Frontier](#frontier)), the backend's first priority group is the alias's row: a custom provider at
@@ -116,44 +116,43 @@ would move the gateway to `llm`.
 Route policies run in a fixed order, the URL rewrite before the direct response, so the
 allow-list sees `/v1/...`. The first conditional direct response whose condition holds answers:
 
-- **`/v1/models`** is answered by the gateway itself, whether or not the row is up, in OpenAI's
-  list shape: one model, `{"id":"<alias>","object":"model","owned_by":"gateway","root":"<model>"}`,
-  the alias alone with `root` set to its row's model from the class profile, or on `frontier` to the
-  deployment the template names. A client that takes
-  the one listed model (go-ai's tier, the `infer` CLI) gets the alias during an overflow too, and
-  go-ai's `Model.Native` carries the served model. `/v1/models/<id>` is left out: no client reads
-  one model.
+- **`/v1/models`** is answered by the gateway itself, whether or not the row is up, in OpenAI's list
+  shape. It lists one model,
+  `{"id":"<alias>","object":"model","owned_by":"gateway","root":"<model>"}`: the alias, with `root`
+  set to its row's model from the class profile, or on `frontier` to the deployment the template
+  names. A client that takes the one listed model (go-ai's tier, the `infer` CLI) gets the alias
+  during an overflow too, and go-ai's `Model.Native` carries the served model. `/v1/models/<id>` is
+  left out: no client reads one model.
 - **Any path off the allow-list** gets 404. A row's allow-list is the eight serving paths
-  (`frontier` has [its own](#only-its-own-deployment)):
-  `/v1/models`, `chat/completions`, `completions`, `messages`, `responses`, `embeddings`,
-  `audio/transcriptions`, and `audio/translations`. No row serves the two audio paths today: the
-  audio row, Gemma 4 on vLLM, answers each with its own 404, `{"detail":"Not Found"}`, and its
-  interface is chat completions with the clip as input, as is gpt-audio-mini's on overflow
+  (`frontier` has [its own](#only-its-own-deployment)): `/v1/models`, `chat/completions`,
+  `completions`, `messages`, `responses`, `embeddings`, `audio/transcriptions`, and
+  `audio/translations`. No row serves the two audio paths today: the audio row, Gemma 4 on vLLM,
+  answers each with its own 404, `{"detail":"Not Found"}`, and its interface is chat completions
+  with the clip as input, as is gpt-audio-mini's on overflow
   ([client-tiers](findings/gateway.md#client-tiers)). vLLM's root routes (`/metrics`, `/health`,
   `/tokenize`, `/docs`) are among those refused, so no consumer key manages a model; embedding's
-  tokenize route alone reaches one, `POST /tokenize` ([Tokenize](#tokenize)). A path under no
-  alias is unrouted, and gets 404 too.
+  tokenize route alone reaches one, `POST /tokenize` ([Tokenize](#tokenize)). A path under no alias
+  is unrouted, and gets 404 too.
 
 On a row's route, Chat Completions, embeddings, Messages, and Responses are typed request formats
-(`ai.routes`), so
-the gateway sets each provider's model in the body and its path, which `detect` does for neither
-on a JSON body, and adds `stream_options.include_usage` to every Chat Completions stream, so a
-stream's usage is read whether or not the client asks. The keys are path suffixes, matched longest
-first with `"*"` last; the rest stay `detect` ([agentgateway.md][f-agentgateway], "Behavior 3";
-[priority.md][f-priority], "Answer for this task").
+(`ai.routes`), so the gateway sets each provider's model in the body and its path, which `detect`
+does for neither on a JSON body, and adds `stream_options.include_usage` to every Chat Completions
+stream, so a stream's usage is read whether or not the client asks. The keys are path suffixes,
+matched longest first with `"*"` last; the rest stay `detect` ([agentgateway.md][f-agentgateway],
+"Behavior 3"; [priority.md][f-priority], "Answer for this task").
 
 ### Dot segments
 
 By default agentgateway matches the raw path and doesn't normalize dot segments, at v1.8.1 as at
-v1.7.0 ([torii-v1.8.1](findings/gateway.md#torii-v181)): in the spike,
-`/agent/v1/../../metrics`, `/agent/v1/%2e%2e/%2e%2e/metrics`, and `/agent/v1/..%2f..%2fmetrics`
-each matched the agent route and reached gb10-1, where vLLM's own 404 protected its root routes
+v1.7.0 ([torii-v1.8.1](findings/gateway.md#torii-v181)): in the spike, `/agent/v1/../../metrics`,
+`/agent/v1/%2e%2e/%2e%2e/metrics`, and `/agent/v1/..%2f..%2fmetrics` each matched the agent route
+and reached gb10-1, where vLLM's own 404 protected its root routes
 ([agentgateway.md][f-agentgateway], "The paper inventory"). The consumer gateway's authorization
 rule denies a path containing `..` or matching `%2e` or `%2f` in either case, before routing. It
 refuses any `%2e` or `%2f`, a superset of the encoded dot segment, since no serving path holds
-either. A network rule can't do this, since the requests come from the gateway itself.
-v1.8 adds path normalization, `frontendPolicies.http.normalize`, which the gateway doesn't set
-([watch register](watch.md#agentgateway-path-normalization)).
+either. A network rule can't do this, since the requests come from the gateway itself. v1.8 adds
+path normalization, `frontendPolicies.http.normalize`, which the gateway doesn't set ([watch
+register](watch.md#agentgateway-path-normalization)).
 
 ### Tokenize
 
@@ -191,10 +190,10 @@ A key is 32 random bytes written as 64 lowercase hex digits. The key list,
 its name, its class (`interactive` or `bulk`), the aliases it may use, and the key's SHA-256 in
 lowercase hex, which is how agentgateway hashes a presented key, over its exact characters with no
 newline ([agentgateway.md][f-agentgateway], "Keys"). The render expands each entry from its class's
-template key, with the hash as `keyHash` and the consumer, class, and aliases in its metadata,
-which every per-key policy reads. The key itself lives only in the consumer repository's own
-age-encrypted `fnox.toml`, encrypted to that file's recipients, under a variable named when it is
-issued. Every key issued so far is under `AI_GATEWAY_TOKEN`.
+template key, with the hash as `keyHash` and the consumer, class, and aliases in its metadata, which
+every per-key policy reads. The key itself lives only in the consumer repository's own age-encrypted
+`fnox.toml`, encrypted to that file's recipients, under a variable named when it is issued:
+`AI_GATEWAY_TOKEN` for every key the list holds.
 
 ### Aliases
 
@@ -325,14 +324,13 @@ retry proof (behaviors 6–8)").
 
 ### Row refusals, retry, and health
 
-Each row's vLLM answers 503 once its queue limit is full. The row's
-[class profile](../classes/README.md#a-rows-keys) sets the limit, twice the row's cap unless the
-profile gives a reason. At v0.34.0 the limit, `--max-num-queued-reqs`, counts the row's unfinished
-requests, running and waiting together, so a row holds its queue limit in flight and its queue
-limit less its cap waiting ([The queue limit counts running
+Each row's vLLM answers 503 once its queue limit is full. The row's [class
+profile](../classes/README.md#a-rows-keys) sets the limit, twice the row's cap unless the profile
+gives a reason. At v0.34.0 the limit, `--max-num-queued-reqs`, counts the row's unfinished requests,
+running and waiting together, so a row holds its queue limit in flight and its queue limit less its
+cap waiting ([The queue limit counts running
 requests](findings/gateway.md#the-queue-limit-counts-running-requests)). The gateway acts on that
-refusal (`frontier`, with no row, has [neither a retry nor a health
-policy](#azures-own-errors)):
+refusal (`frontier`, with no row, has [neither a retry nor a health policy](#azures-own-errors)):
 
 - **Retry.** Each row alias's route retries a 503 or a failed connection, `attempts: 2`, so a
   request is sent at most three times, each retry after a 20 ms backoff. The provider is chosen
@@ -346,11 +344,10 @@ policy](#azures-own-errors)):
   retry, so a vision page or an audio clip is retried and carried to Azure as a short prompt is;
   v1.7.0 held 64 KiB and returned the row's 503 for a larger body. The config leaves
   `frontendPolicies.http.maxBufferSize` unset, since a lower limit would take the overflow from the
-  requests with images and audio. The cost is memory: each request in flight can hold its body
-  until it is answered ([torii-v1.8.1](findings/gateway.md#torii-v181)). With each row stopped, the
-  first request, a body of 77 KB on agent, 319 KB on vision, and 1.2 MB on audio, was answered by
-  Azure on its third attempt
-  ([gateway-overflow-v1.8.1](findings/gateway.md#gateway-overflow-v181)).
+  requests with images and audio. The cost is memory: each request in flight can hold its body until
+  it is answered ([torii-v1.8.1](findings/gateway.md#torii-v181)). With each row stopped, the first
+  request, a body of 77 KB on agent, 319 KB on vision, and 1.2 MB on audio, was answered by Azure on
+  its third attempt ([gateway-overflow-v1.8.1](findings/gateway.md#gateway-overflow-v181)).
 - **Row health.** A reply is unhealthy on 503 or a failed connection, which has no reply and so no
   `response.code`. Two in a row evict the row for 5 s, and each later eviction lasts 5 s times the
   evictions so far. From v1.8 a client that hangs up before its reply doesn't count; at v1.7.0 two
@@ -407,24 +404,22 @@ backend ([Frontier](#frontier)).
   with its failure ([comparison.md][comparison], "IL6"). It has no `frontier`.
 - **The overflow switches.** [`overflow.toml`](../compose/torii/overflow.toml) holds one switch
   per alias with an Azure group behind its row; `false` drops that alias's group at the next render.
-- **The rewrite.** Each Azure provider's `ai` transformations drop what its deployment refuses, so
-  a client sends the alias the same chat whether the row or Azure answers: `agent-azure`
-  removes vLLM's `ignore_eos`; `vision-azure` moves `max_tokens` to `max_completion_tokens`, keeping
-  a client's own `max_completion_tokens`, removes `top_p` and `top_k`, and sets `reasoning_effort`
-  to `minimal`, so the client's bound stays a bound on text; `audio-azure` keeps only
-  `include_usage` in `stream_options`, dropping vLLM's `continuous_usage_stats`. An expression that
-  fails removes its field, which `fail("remove")` does on purpose. They sit on the Azure providers,
-  so a row's request is never rewritten
+- **The rewrite.** Each Azure provider's `ai` transformations drop what its deployment refuses, so a
+  client sends the alias the same chat whether the row or Azure answers: `agent-azure` removes
+  vLLM's `ignore_eos`; `vision-azure` moves `max_tokens` to `max_completion_tokens`, keeping a
+  client's own `max_completion_tokens`, removes `top_p` and `top_k`, and sets `reasoning_effort` to
+  `minimal`, so the client's bound stays a bound on text; `audio-azure` keeps only `include_usage`
+  in `stream_options`, dropping vLLM's `continuous_usage_stats`. An expression that fails removes
+  its field, which `fail("remove")` does on purpose. They sit on the Azure providers, so a row's
+  request is never rewritten
   ([gateway-overflow-rewrite](findings/gateway.md#gateway-overflow-rewrite)).
 - **The marker.** Every reply from an overflow provider carries `x-gateway-overflow: azure`, set by
   its response header policy; a row's reply never does. In v1.7.0's load cells every Azure reply
-  carried it, 429s too
-  ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent) and the two cells after it),
-  and so did every overflow reply in v1.8.1's functional check, 400s included
-  ([gateway-overflow-v1.8.1](findings/gateway.md#gateway-overflow-v181)). In both, the first
-  request after each row's restart was the row's, without it.
-  Each Azure provider sets `providerOverride: azure`, so the access log's `gen_ai.provider.name`
-  reads `azure` there and `custom` on a row's.
+  carried it, 429s too ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent) and the
+  two cells after it), and so did every overflow reply in v1.8.1's functional check, 400s included
+  ([gateway-overflow-v1.8.1](findings/gateway.md#gateway-overflow-v181)). In both, the first request
+  after each row's restart was the row's, without it. Each Azure provider sets `providerOverride:
+  azure`, so the access log's `gen_ai.provider.name` reads `azure` there and `custom` on a row's.
 
 Each Azure provider is a custom, OpenAI-compatible provider at
 `<account>.services.ai.azure.com:443` with the path prefix `/openai/v1`, the endpoint each
@@ -440,13 +435,14 @@ its parity (behavior 12)"; [answer.md][f-answer], "The revalidation (behaviors 4
 - **agent:** a tool-calling request that needs `tool_choice: required` or a named function breaks
   on Azure, and a Messages request at low effort gives no reasoning item; a fixed output under
   `ignore_eos` isn't held, since the rewrite drops it.
-- **vision:** its content leaves the data zone; the rewrite drops a client's `top_p` and `top_k`
-  and replaces its reasoning effort with `minimal`. At its default effort gpt-5-mini spent
-  docinfer's whole 2,048-token bound reasoning on a dense page and returned no text; at minimal it
-  transcribed the page in 971 tokens, matching the row's 952
+- **vision:** its content leaves the data zone; the rewrite drops a client's `top_p` and `top_k` and
+  replaces its reasoning effort with `minimal`. At its default effort gpt-5-mini spent docinfer's
+  whole 2,048-token bound reasoning on a dense page and returned no text; at minimal it transcribed
+  the page in 971 tokens, matching the row's 952
   ([gateway-overflow-minimal](findings/gateway.md#gateway-overflow-minimal)). A Messages or
   Responses request, which the row answers, gets 400 on overflow: the rewrite removes the
-  `max_tokens` Messages requires, and sets `reasoning_effort`, which Azure's Responses refuses
+  `max_tokens` Messages requires, and sets `reasoning_effort`, which Azure's Responses refuses. On a
+  mock Azure, v1.7.0 handled both requests the same way
   ([gateway-overflow-v1.8.1](findings/gateway.md#gateway-overflow-v181)).
 - **audio:** its content leaves the data zone; it refuses a text-only chat, and the gateway's own
   typed parser refuses audio inside a Responses request on overflow (400, "failed to parse
@@ -455,7 +451,7 @@ its parity (behavior 12)"; [answer.md][f-answer], "The revalidation (behaviors 4
   `incomplete_details.reason` `max_tokens`, where the API says `max_output_tokens`; an unknown
   model name succeeds, since the provider sets the deployment as the model.
 
-Each alias's [go-ai profile](../go-ai/README.md) declares only the row's refusals, not Azure's.
+Each row's [go-ai profile](../go-ai/README.md) declares only the row's refusals, not Azure's.
 
 ## Frontier
 
@@ -506,7 +502,9 @@ lets through only what the alias serves:
 ### The frontier rewrite
 
 The provider's `ai` transformations turn a row's request into one the deployment takes. An
-expression that fails drops its field, so an absent field stays absent.
+expression that fails drops its field, so an absent field stays absent. No offline test covers these
+expressions or the route's [path list](#only-its-own-deployment), so after an edit to either, rerun
+the requests in [gateway-frontier](findings/gateway.md#gateway-frontier).
 
 | Field | What happens | Why |
 | --- | --- | --- |
@@ -520,9 +518,10 @@ expression that fails drops its field, so an absent field stays absent.
 
 **vLLM's own fields** are those its `ChatCompletionRequest` and `ResponsesRequest` define and
 OpenAI's request types don't: 49, at the rows' v0.34.0 against openai-python v3.65.0. They cover
-every such field the bench scenarios and docinfer send. The commands are in
-[gateway-frontier](findings/gateway.md#gateway-frontier), and run again when `lib/vllm.env` moves:
-a field vLLM adds is refused with a 400 that names it until the template lists it.
+every such field the bench scenarios and docinfer send. When the vLLM pin in `lib/vllm.env` moves,
+regenerate the list with [gateway-frontier](findings/gateway.md#gateway-frontier)'s commands and
+update the template: until the template lists a field vLLM adds, the deployment refuses it with a
+400 that names it.
 
 **What isn't rewritten.** The deployment refuses `stop` and `logit_bias` on chat, and `logprobs` at
 an effort other than `none`. Each is an OpenAI field that changes what the client gets back, so the
@@ -531,8 +530,8 @@ gets a 400, as `max_tokens` 1 does, where a row answers with one token.
 
 ### Azure's own errors
 
-With nothing to fall back on, the best answer to a failure is the one Azure gave, so the route has
-none of the machinery that moves a row's request to Azure:
+`frontier` has nothing to fall back on, so a client gets Azure's own error. The route has no retry,
+health policy, or timeout, and keeps the chat routes' buckets:
 
 - **No retry.** A 429 or 503 reaches the client with Azure's body and `retry-after` after one
   attempt, and the client's own retry policy acts on it. A gateway retry 20 ms later would meet the
@@ -541,9 +540,9 @@ none of the machinery that moves a row's request to Azure:
   An eviction here could only keep requests from the one provider there is. After repeated failures
   each request still goes to Azure and gets Azure's answer.
 - **No timeout** ([Route timeouts](#route-timeouts)).
-- **The chat routes' buckets,** 600 a minute for bulk and 1,200 for interactive
-  ([Request buckets](#request-buckets)). They stop a client looping on requests, and sit far under
-  the deployment's 30,000 a minute. They are no spending cap: a request's cost is in its tokens.
+- **The chat routes' buckets,** 600 a minute for bulk and 1,200 for interactive ([Request
+  buckets](#request-buckets)). They stop a client looping on requests, and sit far under the
+  deployment's 30,000 a minute. They are no spending cap: a request's cost is in its tokens.
 
 On a mock Azure, six requests in a row at each of 429, 503, 500, and 401 all got the mock's reply.
 When Azure can't be reached there is no reply to pass on, and the gateway answers 503,
@@ -819,10 +818,10 @@ in gitignored files, so no tailnet identifier is committed. Every `gateway` verb
 both files when they are present.
 
 **Reloads.** agentgateway watches its config and reloads routes, keys, buckets, and switches in
-place, so a render is all a change to them needs; a reload builds the backends
-again, which clears the rows' eviction counts. Fields under the config's `config` section (the
-database, the admin address, storage) are read once, at start, so a change there takes
-`hosting gateway down`, then `up`.
+place, so a render is all a change to them needs; a reload builds the backends again, which clears
+the rows' eviction counts. Fields under the config's `config` section (the database, the admin
+address, storage) are read once, at start, so a change there takes `hosting gateway down`, then
+`up`.
 
 **The attestation workaround.** `up` runs compose with `BUILDX_NO_DEFAULT_ATTESTATIONS=1`. Compose
 drops a service's `provenance: false` when it writes the bake definition for buildx (v5.2.0, on
@@ -906,15 +905,17 @@ embeddings requests in flight per replica, set by its configuration's `bounds` b
 
 ## Decisions
 
-What the gateway task settled, beyond what the sections above give:
+What the design settled, beyond what the sections above give:
 
 - **Route `ai` over the `llm` section,** since `llm` would need one port per alias
   ([Route `ai`, not the `llm` section](#route-ai-not-the-llm-section)).
 - **`/models` carries `root`** from the class profile, so a client sees the served model through
   the gateway.
-- **Issued keys live in each consumer's own `fnox.toml`,** and ai-hosting commits only their
-  SHA-256 hashes. ai-hosting is public, so the consumer names in the key list are public. Rejected:
-  holding the hashes in ai-hosting's `fnox.toml`.
+- **Issued keys live in each consumer's own `fnox.toml`,** and ai-hosting commits only their SHA-256
+  hashes. ai-hosting is public, so the consumer names in the key list are public. Rejected: holding
+  the hashes in ai-hosting's `fnox.toml`.
+- **Each key lists the aliases it may use, for every alias** ([Aliases](#aliases)). Rejected: a
+  switch for `frontier` alone.
 - **Postgres uses a committed development credential:** it publishes no port and holds metadata,
   no content.
 - **No off-LAN path.** The gateway serves tailnet peers on their direct path: no peer relay, no
@@ -923,11 +924,10 @@ What the gateway task settled, beyond what the sections above give:
   deleted.
 - **Cloud spend is governed in Azure, not by the gateway:** each deployment's capacity is the rate
   ceiling, Cost Management budgets alert on spend, and the subscription's spending limit is the only
-  cap, so no key has a token budget. Rejected: the
-  per-key token budgets the gateway first charged, among them the bulk class's 1,000,000-token
-  Block; per-key USD budgets (more to maintain, and a spent Block key is refused on the
-  self-hosted rows too); and counting tokens per backend, which needs a rate-limit service
-  ([Capacity and cloud spend](#capacity-and-cloud-spend)).
+  cap, so no key has a token budget. Rejected: the per-key token budgets the gateway first charged,
+  among them the bulk class's 1,000,000-token Block; per-key USD budgets (more to maintain, and a
+  spent Block key is refused on the self-hosted rows too); and counting tokens per backend, which
+  needs a rate-limit service ([Capacity and cloud spend](#capacity-and-cloud-spend)).
 - **Tracing samples every request,** as the spike did.
 
 [f-agentgateway]: https://github.com/JaimeStill/spike-model-gateway/blob/2f2e8c1/docs/findings/agentgateway.md

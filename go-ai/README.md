@@ -1,17 +1,17 @@
 # go-ai profiles
 
-Each `<alias>.json` here is the [go-ai](https://github.com/standards-lab/go-ai) profile of one
-alias the gateway serves: the JSON object that go-ai's `AI_<ROLE>_PROFILE` and `infer`'s
-`--profile` take. Its members are keyed by go-ai's format names, `completions`, `messages`, and
-`responses`, and each holds that format's options under go-ai's own field names
-([go-ai's integration tier](https://github.com/standards-lab/go-ai/blob/main/integration/doc.go)).
-A profile declares only what the alias's row, its vLLM, refuses, and only what a recording or a run
-backs; `{}` is the spec in every format.
+Each `<alias>.json` here is the [go-ai](https://github.com/standards-lab/go-ai) profile of one row's
+alias: the JSON object that go-ai's `AI_<ROLE>_PROFILE` and `infer`'s `--profile` take. Its members
+are keyed by go-ai's format names, `completions`, `messages`, and `responses`, and each holds that
+format's options under go-ai's own field names ([go-ai's integration
+tier](https://github.com/standards-lab/go-ai/blob/main/integration/doc.go)). A profile declares only
+what the alias's row, its vLLM, refuses, and only what a recording or a run backs; `{}` is the spec
+in every format.
 
 `scripts/lint-go-ai-profiles.sh`, in the check, refuses a file that isn't an object of go-ai's
-formats, a file naming no class profile's alias, and an alias with no file. The `acceptance` task
-ran go-ai's integration tier through the gateway with these profiles as `AI_<ROLE>_PROFILE`, with
-no failure ([client-tiers](../docs/findings/gateway.md#client-tiers)).
+formats, a file naming no class profile's alias, and a class profile's alias with no file. The
+`acceptance` task ran go-ai's integration tier through the gateway with these profiles as
+`AI_<ROLE>_PROFILE`, with no failure ([client-tiers](../docs/findings/gateway.md#client-tiers)).
 
 ## agent
 
@@ -45,6 +45,8 @@ efforts `none` and `low` in every format with no profile.
 
 - **Unrecorded gaps.** No refusal of the vision, audio, or embedding row is recorded, so their
   profiles declare none.
+- **`frontier`.** The alias has no row, so it has no profile here, and the lint refuses one. The
+  gateway document gives what its deployment [refuses](../docs/gateway.md#the-frontier-rewrite).
 - **The Azure deployments' refusals.** A profile never declares what an alias's Azure overflow
   deployment refuses; the [gateway document](../docs/gateway.md#overflow) lists what each alias
   gives up on overflow.

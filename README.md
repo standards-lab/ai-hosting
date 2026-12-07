@@ -7,12 +7,12 @@ and operation. The working context starts at [`context/README.md`](context/READM
 
 ## Torii
 
-Torii is the workspace's deployment of [agentgateway](https://agentgateway.dev) and the
-one path from a consumer to a model. A torii (鳥居) is the gate that marks where a shrine's sacred
-ground begins. Torii marks the boundary every model call passes through. Its name comes from the
-same Shinto set as the capstone's services: Bunrei processes, Mikoshi holds the knowledge people
-work in, and Kannushi is the planned harness service. Each reaches the models through Torii, or
-will, with a key of its own. The set is recorded in the coordinator's [naming
+Torii is the workspace's deployment of [agentgateway](https://agentgateway.dev) and the one path
+from a consumer to a model. A torii (鳥居) is the gate that marks where a shrine's sacred ground
+begins. Torii marks the boundary every model call passes through. Its name comes from the same
+Shinto set as the capstone's services: Bunrei processes, Mikoshi holds the knowledge people work in,
+and Kannushi is the planned harness service. Each reaches the models through Torii, or will, with a
+key of its own. The set is recorded in the coordinator's [naming
 note](https://github.com/standards-lab/org/blob/main/context/naming.md).
 
 agentgateway is the product, and the image, its config schema, and its behavior keep that name.
@@ -20,8 +20,8 @@ Torii is this repository's configuration and operation of it, on gb10-2:
 
 - **One address per alias:** each alias is at `http://gb10-2:3000/<alias>/v1`, routed to the row
   that serves it, or for `frontier` to gpt-5.2 on Azure AI Foundry.
-- **Keys:** a key for each consumer, in the interactive or bulk class, with the class's priority
-  and request buckets, and the aliases it may use.
+- **Keys:** a key for each consumer, which lists the aliases it may use. Its class, interactive or
+  bulk, sets its priority and request buckets.
 - **Overflow:** a fallback to Azure AI Foundry for agent, vision, and audio while their row is
   out.
 - **A request log:** in Postgres, one row for each request it forwards.

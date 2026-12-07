@@ -160,8 +160,8 @@ and
 
 - **Kind:** capability.
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, as above.
-- **Wants:** a release with #4185, "(breaking) llm: fix passthrough to proper override known
-  types", merged 2026-10-27 at `2a7c2ec`; v1.8.0 is the first. At v1.7.0 a model's `passthrough`
+- **Wants:** a release with #4185, "(breaking) llm: fix passthrough to proper override known types",
+  merged 2026-10-27 at `2a7c2ec` and first released in v1.8.0. At v1.7.0 a model's `passthrough`
   decided only how unknown paths were handled: the `llm` section parsed chat completions, messages,
   responses, and embeddings as typed requests, refused a format its provider doesn't list with 400,
   and added `stream_options.include_usage` to streams (routing.md, "Behavior 2: the pass-through
@@ -250,9 +250,9 @@ and
 
 - **Kind:** capability.
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, as above.
-- **Wants:** a release with #4253, "feat(http): add normalization", merged 2026-11-02 at
-  `d7e9f0d`; v1.8.0 is the first. It adds `frontendPolicies.http.normalize`, path normalization
-  rules applied before route matching (`mergeSlash`, `dotSegment`, `decodeUnreserved`,
+- **Wants:** a release with #4253, "feat(http): add normalization", merged 2026-11-02 at `d7e9f0d`
+  and first released in v1.8.0. It adds `frontendPolicies.http.normalize`, path normalization rules
+  applied before route matching (`mergeSlash`, `dotSegment`, `decodeUnreserved`,
   `rejectEscapedSlash`, `unescapeSlash`), whose normalized path is used for routing, policies, and
   the upstream request.
 - **Evidence:** by default agentgateway matches the raw path and doesn't normalize dot segments: the

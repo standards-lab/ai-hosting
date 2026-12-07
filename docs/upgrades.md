@@ -159,8 +159,9 @@ candidate against the row as it stands.
    value rewrites its reason to cite the new cell.
 2. **`measured_vllm`**, which moves to the release a row's cells ran on, once that row's
    measurements behind its reasons have run there. `hosting profile stale` then drops the row.
-3. **The pin**, `VLLM_RELEASE` in `lib/vllm.env`, moved by a pull request citing every row's
-   cells, only when all four hosts hold.
+3. **The pin**, `VLLM_RELEASE` in `lib/vllm.env`, moved by a pull request citing every row's cells,
+   only when all four hosts hold. The same pull request regenerates the list of vLLM's own fields
+   that `frontier` drops ([the frontier rewrite](gateway.md#the-frontier-rewrite)).
 4. **The watch register**: an entry a release clears moves to its next state, and is deleted
    once the project has acted on it ([watch.md](watch.md)).
 5. **The descriptor's run noise**, when the measure repeated a level to set it.

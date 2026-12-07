@@ -943,8 +943,8 @@ The 35,549 earlier rows were all there. Mimir held `up` at 1 for `instance="tori
   vision, and 30 to audio, every one a 200 from its row. No interactive key sent a request in that
   time, so this cell shows an interactive key's attribution on the mocks alone;
   [gateway-key-aliases](#gateway-key-aliases) shows it live.
-- **No reply carried the overflow marker,** so nothing went to Azure. The larger retry on
-  a stopped row is in [gateway-overflow-v1.8.1](#gateway-overflow-v181).
+- **No reply carried the overflow marker,** so nothing went to Azure. The larger retry on a stopped
+  row is in [gateway-overflow-v1.8.1](#gateway-overflow-v181).
 
 ## gateway-key-aliases
 
@@ -1259,8 +1259,10 @@ Each row's return:
   `max_tokens`", with no row in the request log. Responses got Azure's 400, "Unsupported parameter:
   'reasoning_effort'. In the Responses API, this parameter has moved to 'reasoning.effort'." The
   errors point to `vision-azure`'s rewrite, which removes `max_tokens` and sets `reasoning_effort`
-  whatever the format. The rewrite dates from v1.7.0, where no cell here tried either format, so
-  this doesn't show a change in v1.8.1, nor how its Messages translation behaves.
+  whatever the format. On a mock Azure, on 2026-12-07, v1.7.0 and v1.8.1 behaved the same: both
+  answered Messages with the same 400 for the missing `max_tokens`, and both sent Azure the same
+  Responses body, carrying the `reasoning_effort` Azure refuses. Neither result shows how v1.8.1
+  translates a Messages request.
 - **`frontier` is unaffected by a stopped row:** 200 from `gpt-5.2`, unmarked, with agent stopped.
 - **No other consumer was affected.** From 17:24:22Z to the end the request log held `ai-hosting`'s
   requests alone. The last requests, from 17:46:31Z, one to each row alias, embedding included, got

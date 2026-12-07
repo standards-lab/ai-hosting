@@ -15,7 +15,7 @@ go-web-service's at `2e31ca4`.
 | --- | --- |
 | The root `compose.yml`, the project `gateway`, and its `include:` list | `gateway/compose.yml`; go-web-service's `compose.yml` |
 | `compose/torii.yml`, and a one-line Dockerfile whose `FROM` is agentgateway's pin | `gateway/agentgateway.yml`; the first pin, v1.7.0, from `gateway/agentgateway/deploy.env:6` |
-| Torii's config template, `compose/torii/config.template.yaml`, the key list `keys.toml`, and the overflow switches `overflow.toml` | `gateway/agentgateway/config.yaml`; the key-hash form from `scripts/agentgateway-deploy.sh` |
+| Torii's config template, `compose/torii/config.template.yaml`, the key list `keys.toml`, and the overflow switches `overflow.toml` | `gateway/agentgateway/config.yaml`; the key-hash form from `scripts/agentgateway-deploy.sh`. The `frontier` route and each key's alias list are ai-hosting's own |
 | Postgres | `gateway/postgres.yml`, `gateway/postgres/Dockerfile` |
 | The Collector, Tempo, and Grafana | `gateway/otel-collector.yml`, `gateway/tempo.yml`, `gateway/grafana.yml`, and their directories |
 | Loki and Mimir, the Collector's `prometheus/self` receiver, and their Grafana datasources | go-web-service's `compose/observability.yml`, `compose/loki/`, `compose/mimir/`, `compose/otel-collector/` |
@@ -24,7 +24,7 @@ go-web-service's at `2e31ca4`.
 | Currency's `FROM` rule over every `compose/*/Dockerfile`, with `crane` pinned | `scripts/currency.sh:28-49`, `mise.toml:8-9` |
 | The watch register, `docs/watch.md`, and its check, `scripts/watch.sh` (`mise run watch`) | `docs/watch.md`, `scripts/watch.sh` |
 | The gateway document, `docs/gateway.md` | `docs/gateway.md`, rewritten |
-| Each alias's go-ai profile, `go-ai/<alias>.json`, and its evidence ([go-ai/README.md](../go-ai/README.md)) | |
+| Each row's go-ai profile, `go-ai/<alias>.json`, and its evidence ([go-ai/README.md](../go-ai/README.md)) | |
 
 - The Collector takes go-web-service's `prometheus/self` receiver, not its `tcp_log` or
   `fluentforward` receivers, beside its own `prometheus/agentgateway` scrape of Torii's stats port.
