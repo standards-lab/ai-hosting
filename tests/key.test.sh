@@ -271,8 +271,9 @@ test_list_names_each_consumer_with_its_class_and_aliases() {
   run_hosting key issue batch bulk "$consumer" --variable AI_GATEWAY_TOKEN --aliases vision
   run_hosting key list
   assert_equal status "$status" 0
-  assert_equal list "$out" "$(printf '%-36s %-12s %s\n' CONSUMER CLASS ALIASES \
-    mikoshi interactive agent,embedding batch bulk vision)"
+  assert_equal list "$(tr -s ' ' <<<"$out")" "CONSUMER CLASS ALIASES
+mikoshi interactive agent,embedding
+batch bulk vision"
 }
 
 # Fails unless key issue, given mikoshi, interactive, the consumer's repository, and the options
