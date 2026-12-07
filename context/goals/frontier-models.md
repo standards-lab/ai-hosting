@@ -62,8 +62,9 @@ the overflow also depends on. Torii also runs agentgateway v1.7.0, held for this
 3. **The alias.** A render that accepts an alias with no row, and the `frontier` route with its
    rewrites. It goes live only with slice 2's permissions in place. The smoke gains one minimal
    `frontier` request.
-4. **Overflow.** The agent, vision, and audio cells rerun on v1.8.1. Each stops a live row, so the
-   architect agrees the time first.
+4. **Overflow.** A few requests each to agent, vision, and audio with the row stopped, on v1.8.1, a
+   real page and a real audio clip among them, in place of the load cells. Each stops a live row, so
+   the architect agrees the time first.
 5. **Documentation.** The gateway document describes the alias, the permissions, and that Azure's
    spending limit is the only cap. The findings gain the new cells.
 
@@ -84,7 +85,7 @@ slices 1, 2, 3, and 5 of 5 committed; slice 4 waits · standards — · spec —
 - escalation, slice 4: when may the agent, vision, and audio rows stop, one at a time? now; the
   architect keeps the consumers idle
 - escalation, slice 4: the laptop is off the hosts' LAN, which the bench needs; replace the load
-  cells with a few requests per alias, or wait for the LAN? awaiting the architect
+  cells with a few requests per alias, or wait for the LAN? a few requests per alias, now
 
 ## Decisions
 
