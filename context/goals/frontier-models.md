@@ -80,7 +80,7 @@ recovered, but the live requests should cost well under $1.
 
 ## Progress
 
-slices 0/5 committed · standards — · spec — · editor —
+slices 1/5 committed · standards — · spec — · editor —
 
 ## Decisions
 
