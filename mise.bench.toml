@@ -2,11 +2,9 @@
 # installs. See bench/README.md.
 # See architecture/principles/rolling-currency.md
 [env]
-HOLDS = '''
-cr.agentgateway.dev/agentgateway v1.7.0: v1.8.1 changes retry buffering on LLM routes and default-user attribution, so torii-frontier takes it as its own slice
-'''
+HOLDS = ""
 
 [tools]
 python = "3.15.2"
 "pipx:guidellm" = { version = "0.8.1", extras = ["vision", "audio"] }
-"pipx:mteb" = "2.27.36"
+"pipx:mteb" = "2.27.38"

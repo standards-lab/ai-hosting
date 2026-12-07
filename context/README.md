@@ -3,31 +3,33 @@
 ai-hosting specifies how the organization's local model hosts serve models: the settings the two
 Framework desktops and the two GB10 workstations use, stated generally enough that another host of
 the same class follows them. Its secrets, the `hosting` suite, and each class's profile and runbook
-are built, and each host serves its rows from its clone. One gateway on gb10-2 fronts the rows, each
-alias at its own base URL behind an issued key, with overflow to Azure AI Foundry
-([docs/gateway.md](../docs/gateway.md)). go-ai and docinfer hold its keys; Pi sessions, Claude Code
-subagents, and the capstone's services will reach the rows through it, with keys issued by the
-tasks that build them. ai-hosting is low-level infrastructure outside the five tiers, beside the
-harness repositories, and is the one hosting repository on each workstation.
+are built, and each host serves its rows from its clone. One gateway on gb10-2, Torii, fronts the
+rows and a frontier model on Azure AI Foundry. Each alias has its own base URL, open to the issued
+keys that list it, and agent, vision, and audio overflow to Azure
+([docs/gateway.md](../docs/gateway.md)). The [key list](../compose/torii/keys.toml) names the
+consumers that hold a key; Pi sessions and Claude Code subagents are planned consumers, with keys
+issued by the tasks that build them. ai-hosting is low-level infrastructure outside the five tiers,
+beside the harness repositories, and is the one hosting repository on each workstation.
 
 The layout holds on vLLM v0.34.0. The four rows ran together
 ([layout](../docs/findings/vision.md#layout)): agent, audio, and embedding matched their rows alone
 within their hosts' run noise, and vision matched at 2, 4, and 8 streams; at 32 it decoded no
 slower, while the pages finished inside the second half read 3–4% under, past gb10-2's 1.5%. Each
-row's cap and load target follow its cells. Overflow to Azure works live for agent, vision, and
-audio ([gateway findings](../docs/findings/gateway.md)). The Foundry account also holds a `gpt-5.2`
-deployment for the planned `frontier` alias ([overflow](../docs/gateway.md#overflow)). go-ai's,
+row's cap and load target follow its cells. Overflow to Azure works live for chats to agent, vision,
+and audio ([gateway-overflow-v1.8.1](../docs/findings/gateway.md#gateway-overflow-v181)); what each
+alias gives up there is in the gateway document ([overflow](../docs/gateway.md#overflow)). go-ai's,
 tools/infer's, and docinfer's live tiers pass through the gateway under their own keys
 ([client-tiers](../docs/findings/gateway.md#client-tiers)).
 
 A row is one vLLM container serving one model under its role's alias (`agent`, `vision`, `audio`,
-`embedding`); a host class is `gb10` or `strix-halo`.
+`embedding`); a host class is `gb10` or `strix-halo`. Torii's fifth alias, `frontier`, has no row:
+it is `gpt-5.2` on the overflow's Foundry account ([frontier](../docs/gateway.md#frontier)).
 
-Each host serves one row, by [the placement rule](../docs/policy.md#placement); the gateway's
-config maps each alias to its host ([routes](../docs/gateway.md#routes)), and each row's port is
-in its class's profile. Each Strix Halo host keeps its model store on its second NVMe
-([strix-halo runbook](../classes/strix-halo/runbook.md#the-model-store)), and both unlock remotely
-([strix-halo runbook](../classes/strix-halo/runbook.md#remote-unlock)).
+Each host serves one row, by [the placement rule](../docs/policy.md#placement); the gateway's config
+maps each row's alias to its host ([routes](../docs/gateway.md#routes)), and each row's port is in
+its class's profile. Each Strix Halo host keeps its model store on its second NVMe ([strix-halo
+runbook](../classes/strix-halo/runbook.md#the-model-store)), and both unlock remotely ([strix-halo
+runbook](../classes/strix-halo/runbook.md#remote-unlock)).
 
 Its goals live in the coordinator's roadmap (`standards-lab/roadmap/index.toml`, v1.ai.hosting).
 It is built from experiment.hosting's spikes. Each capability's note cites the spike files it
@@ -48,9 +50,10 @@ planned capability's note also lists what is open at the plan of the task that b
 - **Model files** (built): the `model` group lists, pulls, and prunes the host's model store
   ([hosting-suite.md](hosting-suite.md)).
 - **The gateway** (built): Torii, the workspace's agentgateway deployment, a compose stack on
-  gb10-2, with keys, priority, buckets, overflow, and telemetry; the `gateway` group runs it and
-  the `key` group issues consumers' keys ([docs/gateway.md](../docs/gateway.md),
-  [gateway.md](gateway.md)). The embedding route has no cloud fallback.
+  gb10-2, with a key's aliases, priority, and buckets, the `frontier` alias, overflow, and
+  telemetry; the `gateway` group runs it and the `key` group issues consumers' keys
+  ([docs/gateway.md](../docs/gateway.md), [gateway.md](gateway.md)). The embedding route has no
+  cloud fallback.
 - **Secrets** (built): the Foundry key and account and ai-hosting's bulk gateway key,
   age-encrypted in ai-hosting's committed `fnox.toml`, each described, and checked by
   `scripts/lint-secrets.sh` ([secrets.md](secrets.md)).

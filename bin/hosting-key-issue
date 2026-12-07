@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # hosting:summary=Issues a consumer's gateway key into its fnox.toml, its hash into the key list
-# `hosting key issue <consumer> <class> <repository> [--rotate]`: validates the consumer's name,
-# the class, one the gateway's config template defines (interactive or bulk), the consumer
-# repository's fnox.toml, and the key list, refusing a consumer the list already holds unless
-# --rotate is given; then generates a 256-bit key, writes it with fnox, by stdin, into the
-# repository's fnox.toml as AI_GATEWAY_TOKEN, encrypted to that file's own age recipients, and
-# writes only its SHA-256 hash and class into compose/torii/keys.toml (hosting_key_issue in
+# `hosting key issue <consumer> <class> <repository> --variable <name>` with either
+# `--aliases <alias>[,<alias>...]`, which issues a new key for those aliases, or `--rotate`, which
+# replaces the key the consumer holds and keeps its aliases. Validates the consumer's name, the
+# class, one the gateway's config template defines (interactive or bulk), the variable's name, the
+# aliases, each one the template routes, the consumer repository's fnox.toml, and the key list,
+# refusing a new key for a consumer the list already holds, and a rotate under a variable the
+# fnox.toml doesn't hold; then generates a 256-bit key, writes it with fnox, by stdin, into the
+# repository's fnox.toml as the variable, encrypted to that file's own age recipients, and writes
+# only its SHA-256 hash, class, and aliases into compose/torii/keys.toml (hosting_key_issue in
 # lib/key.sh). Runs on any host, the architect's laptop among them. Prints no key, and commits
 # nothing. See docs/gateway.md.
 set -euo pipefail
@@ -13,20 +16,42 @@ set -euo pipefail
 # shellcheck source=lib/hosting.sh
 source "$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")/../lib/hosting.sh"
 
-usage="key issue <consumer> <class> <repository> [--rotate]"
+usage="key issue <consumer> <class> <repository> --variable <name>"
+usage+=" (--aliases <alias>[,<alias>...] | --rotate)"
 rotate=
+variable=
+aliases=
 arguments=()
-for argument in "$@"; do
-  case $argument in
+while (($# > 0)); do
+  case $1 in
     --rotate) rotate=1 ;;
-    -*) hosting_usage_error "key issue takes no option $argument" "$usage" ;;
-    *) arguments+=("$argument") ;;
+    --variable | --aliases)
+      if [[ -z ${2:-} ]]; then
+        hosting_usage_error "key issue's $1 takes a value" "$usage"
+      fi
+      if [[ $1 == --variable ]]; then variable=$2; else aliases=$2; fi
+      shift
+      ;;
+    -*) hosting_usage_error "key issue takes no option $1" "$usage" ;;
+    *) arguments+=("$1") ;;
   esac
+  shift
 done
 if ((${#arguments[@]} != 3)); then
   hosting_usage_error "key issue takes a consumer, a class, and the consumer's repository" "$usage"
 fi
+if [[ -z $variable ]]; then
+  hosting_usage_error "key issue needs --variable, the name the consumer's fnox.toml holds the key \
+under" "$usage"
+fi
+if [[ -n $rotate && -n $aliases ]]; then
+  hosting_usage_error "key issue --rotate keeps the key's aliases and takes no --aliases" "$usage"
+fi
+if [[ -z $rotate && -z $aliases ]]; then
+  hosting_usage_error "key issue needs --aliases, the aliases a new key may use, or --rotate" \
+    "$usage"
+fi
 
-hosting_key_issue "${arguments[@]}" "$rotate"
-echo "issued ${arguments[0]} its ${arguments[1]} key in ${arguments[2]}/fnox.toml and its hash in" \
-  "$HOSTING_GATEWAY/keys.toml; commit both, then hosting gateway render on gb10-2"
+hosting_key_issue "${arguments[@]}" "$variable" "$aliases"
+echo "issued ${arguments[0]} its ${arguments[1]} key in ${arguments[2]}/fnox.toml as $variable and" \
+  "its hash in $HOSTING_GATEWAY/keys.toml; commit both, then hosting gateway render on gb10-2"

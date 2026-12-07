@@ -12,18 +12,25 @@ ai-hosting's `fnox.toml`, and go-ai's, consumer `go-ai` in the interactive class
 `fnox.toml`, which [the gateway document](../gateway.md#keys) names. No key is printed here. Each
 key was read once with `fnox get AI_GATEWAY_TOKEN`, in its repository, into a file of mode 0600 in
 a scratch directory, `bulk.key` and `interactive.key`, which the commands read.
+[gateway-key-aliases](#gateway-key-aliases) and [gateway-frontier](#gateway-frontier) each also used
+a throwaway key of its own.
 
 ## Tools
 
 | Tool | Version |
 | --- | --- |
-| agentgateway | v1.7.0, `cr.agentgateway.dev/agentgateway`, the stack's pin |
+| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), [gateway-key-aliases](#gateway-key-aliases), [gateway-frontier](#gateway-frontier), and [gateway-overflow-v1.8.1](#gateway-overflow-v181), v1.7.0 in every other cell |
 | vLLM | v0.34.0, each row as its class profile renders it |
 | GuideLLM | 0.8.1, in the bench environment ([bench/README.md](../../bench/README.md)) |
 | curl | 8.23.0, the laptop's |
 | jq | 1.8.2, the laptop's |
 
-The client is the laptop on the LAN, `tailscale ping gb10-2` direct.
+The client is the laptop. Before 2026-12-07 it was on the LAN, `tailscale ping gb10-2` direct. In
+[gateway-overflow-v1.8.1](#gateway-overflow-v181) it was on another network, the ping answering
+only through a DERP relay. The live parts of [torii-v1.8.1](#torii-v181),
+[gateway-key-aliases](#gateway-key-aliases), and [gateway-frontier](#gateway-frontier) probably ran
+over the relay too: the laptop's NetworkManager log has it joining that network at 16:20:56Z, before
+the first of them. No ping was recorded with those cells, so their path is inferred, not measured.
 
 ## gateway-buckets
 
@@ -726,12 +733,12 @@ held its last value until Mimir's staleness window passed, and was gone at 13:36
 ## foundry-frontier-direct
 
 What the Foundry account's `gpt-5.2` deployment does with the requests Torii's `frontier` alias
-will send it; the deployment backs no route yet. The requests went directly to the account's
-`/openai/v1` endpoint, the base each Azure provider uses
-([the gateway document](../gateway.md#overflow)), not through the gateway. 23 requests ran from
-the laptop from 2026-12-04T23:40:28Z to 23:41:18Z. The key and the account name were read with
-`fnox get`, in ai-hosting, into shell variables, and the key reached curl on its standard input.
-The runner, `send.sh`, as run, with its scratch directory dropped from the paths:
+sends it, measured before the alias was routed ([gateway-frontier](#gateway-frontier)). The requests
+went directly to the account's `/openai/v1` endpoint, the base each Azure provider uses ([the
+gateway document](../gateway.md#overflow)), not through the gateway. 23 requests ran from the laptop
+from 2026-12-04T23:40:28Z to 23:41:18Z. The key and the account name were read with `fnox get`, in
+ai-hosting, into shell variables, and the key reached curl on its standard input. The runner,
+`send.sh`, as run, with its scratch directory dropped from the paths:
 
 ```sh
 AZURE_FOUNDRY_KEY=$(fnox get AZURE_FOUNDRY_KEY)
@@ -841,8 +848,8 @@ account name.
 - **A client's bound holds** on both: `length` on chat, `incomplete` with `max_output_tokens` on
   Responses, each at exactly the bound.
 - **The default effort is `none`,** as OpenAI's [gpt-5.2 model page][gpt-5.2] gives it ("none
-  (default), low, medium, high and xhigh"). At `none` the deployment accepts sampling; at any
-  other effort it refuses `top_p` and any `temperature` other than 1. `minimal`, which the model page
+  (default), low, medium, high and xhigh"). At `none` the deployment accepts sampling; at any other
+  effort it refuses `top_p` and any `temperature` other than 1. `minimal`, which the model page
   doesn't list, was accepted on chat.
 
 What torii-frontier's rewrite needs on the `gpt-5.2` provider:
@@ -856,3 +863,411 @@ What torii-frontier's rewrite needs on the `gpt-5.2` provider:
   on either format.
 
 [gpt-5.2]: https://developers.openai.com/api/docs/models/gpt-5.2
+
+## torii-v1.8.1
+
+The gateway smoke after Torii's move from agentgateway v1.7.0 to v1.8.1, on 2026-12-07, with what
+the release changes for the gateway. The live checks ran under the bulk key alone. What needs a
+failing row ran on the laptop against mock backends, so no row was stopped.
+
+**On mock backends.** The config as `hosting_gateway_render` prints it, with every row's host
+replaced by one mock and every Azure host by another, without TLS, two throwaway keys, one of each
+class, and no telemetry export. From 15:31Z it ran on one Postgres 19.0 under v1.7.0, then v1.8.1,
+then v1.7.0 again; the table's later cases ran after that, under each version in turn:
+
+```sh
+docker run -d --name m-agw --network agwmock -p 127.0.0.1:3900:3000 -p 127.0.0.1:3901:3001 \
+  -e AZURE_FOUNDRY_ACCOUNT=x -v "$PWD/c:/config:ro" \
+  -v "$PWD/azkey:/run/secrets/azure-foundry-key:ro" \
+  cr.agentgateway.dev/agentgateway:v1.8.1 -f /config/config.yaml
+```
+
+| Case | v1.7.0 | v1.8.1 |
+| --- | --- | --- |
+| The row answering 503, a 111-byte chat body | 2 attempts to the row, the third to Azure, 200 | the same |
+| The same, 200,100 bytes | 1 attempt, the row's 503 | 2 attempts to the row, the third to Azure, 200 |
+| The same, 5,000,086 bytes | 1 attempt, the row's 503 | 2 attempts to the row, the third to Azure, 200 |
+| Two clients hanging up before a reply, then a request | Azure answers it: the row is evicted | the row answers it |
+| The row at 503 and Azure at 429, both evicted | every request goes to the row | the same |
+| The vLLM priority sent to the row, interactive and bulk | 0 and 10 | the same |
+| The request log's user, interactive and bulk | each key's consumer | the same |
+| `/models` past bulk's 600 | 429, with no row in the request log | the same |
+| Audio in a Responses request on overflow | 400, "failed to parse Responses request" | the same |
+| A Responses reply cut off on overflow | `incomplete_details.reason` `max_tokens` | the same |
+
+- **The database rolls back.** v1.8.1 added one table, `_agentgateway_budget_migrations`, and left
+  the request log's tables as they were. v1.7.0 then started on that database and went on writing
+  rows.
+- **Dot segments, at v1.8.1.** With the gateway's authorization rule, the spike's three requests got
+  403. Without it, all three matched the agent route, so the raw path is still what is matched, and
+  the route's allow-list answered 404. With `frontendPolicies.http.normalize` set to `dotSegment`,
+  `rejectEscapedSlash`, and `decodeUnreserved` in the rule's place, they got 404, 404, and 400.
+
+**The redeploy.** The request log held 35,549 rows, the last from 12:17:19Z. gb10-2's clone checked
+out `acba171`, and from 16:24:21Z `hosting gateway render`, `up`, and `status` ran with no `down`
+before them. The rendered config was byte for byte the one v1.7.0 ran. Torii was ready at 16:24:32Z,
+and `status` listed all seven containers running. `up` also recreated Loki and Mimir, whose
+containers predated the clone's pins, 3.7.11 and 3.2.7; both kept their earlier data.
+
+**The smoke,** [torii-smoke](#torii-smoke)'s commands, from 16:24:46Z. Each alias's `/models`
+answered 200 and listed itself, and each minimal request answered 200. The request log, by
+torii-smoke's query:
+
+| User | Route | Operation | Status | Endpoint |
+| --- | --- | --- | --- | --- |
+| `ai-hosting` | `default/agent` | chat | 200 | gb10-1:8000 |
+| `ai-hosting` | `default/vision` | chat | 200 | gb10-2:8001 |
+| `ai-hosting` | `default/audio` | chat | 200 | framework:8002 |
+| `ai-hosting` | `default/embedding` | embeddings | 200 | framework-2:8003 |
+
+The 35,549 earlier rows were all there. Mimir held `up` at 1 for `instance="torii:15020"` at
+16:25:04Z, and Loki held the new access log lines, with `service_version` 1.8.1 and `key_name`
+`ai-hosting`.
+
+**Beyond the smoke,** under the same key:
+
+- **Formats and usage.** On agent, vision, and audio, a streamed chat that didn't ask for usage, a
+  Messages request, and a Responses request each answered 200; each stream carried one usage object,
+  and each request's row held its input and output tokens. `POST /embedding/v1/tokenize` answered
+  200 with a count of 3 for `"ping"`.
+- **A body over 64 KiB.** A vision request of 79,119 bytes, holding
+  [`cfr-1240x1754.png`](../../bench/probe/cfr-1240x1754.png), answered 200 from the row in 2.2 s.
+- **Refusals.** No key got 401, the three dot-segment requests 403, and `/agent/v1/metrics`,
+  `/embedding/v1/detokenize`, and an unrouted path 404.
+- **A client's hang-up.** Two chats to agent cut off at 2 s, from 16:25:19Z, were logged with the
+  reason `DownstreamDisconnect`, and the next request was the row's, with no overflow marker.
+- **The bucket.** [gateway-buckets](#gateway-buckets)' 610 requests on vision, at 16:26:24Z, got 600
+  answers of 200 and 10 of 429, while agent answered the same key 200.
+- **Another consumer's load.** From 16:26:58Z to 16:34:18Z the request log held 1,931 requests from
+  `capstone-data-intelligence`, a bulk key, each under its own name: 1,769 to embedding, 132 to
+  vision, and 30 to audio, every one a 200 from its row. No interactive key sent a request in that
+  time, so this cell shows an interactive key's attribution on the mocks alone;
+  [gateway-key-aliases](#gateway-key-aliases) shows it live.
+- **No reply carried the overflow marker,** so nothing went to Azure. The larger retry on a stopped
+  row is in [gateway-overflow-v1.8.1](#gateway-overflow-v181).
+
+## gateway-key-aliases
+
+Each key held to the aliases its entry lists ([the gateway document](../gateway.md#aliases)), on
+2026-12-07: first in a container on the laptop, then live on gb10-2.
+
+**On the laptop,** at 16:41Z, the config as `hosting_gateway_render` prints it ran on agentgateway
+v1.8.1 without the telemetry, the database, or the UI, and with three throwaway interactive keys:
+one listing all four aliases, one listing `agent` alone, and one with no `aliases` in its metadata,
+which the render would refuse.
+
+| Key | agent `/models` | vision, audio, and embedding `/models` | tokenize |
+| --- | --- | --- | --- |
+| all four | 200 | 200 | reached the embedding row, which answered 400 to a body sent with no JSON content type |
+| `agent` alone | 200 | 403 | 403 |
+| no `aliases` | 403 | 403 | 403 |
+
+The `agent` key then sent 300 requests to embedding's `/models` and 1,250 to vision's, past
+vision's interactive bucket of 1,200. Every one got 403 and none 429, and the key listing all four
+still got 200 on embedding.
+
+**Live,** gb10-2's clone checked out `a2cb2be` and ran `hosting gateway render` at 16:45:25Z, with
+no `down` or `up`. The rendered config differed from the one before it only by the eight keys'
+`aliases`, each agent, vision, audio, and embedding, and the five routes' rules. Torii loaded it at
+16:45:27Z.
+
+A throwaway key, consumer `alias-check` in the interactive class listing `agent` alone, was then
+added to the clone's key list, uncommitted, and rendered at 16:45:49Z. Each key sent
+[torii-smoke](#torii-smoke)'s `/models` and minimal requests, and one tokenize request:
+
+```sh
+printf 'Authorization: Bearer %s\n' "$(<throwaway.key)" | curl -s -H @- \
+  -H 'content-type: application/json' -w ' %{http_code}\n' \
+  --data '{"model":"embedding","prompt":"ping","add_special_tokens":true}' \
+  http://gb10-2:3000/embedding/v1/tokenize
+```
+
+| Request | `ai-hosting`, all four aliases, 16:45:54Z | `alias-check`, `agent` alone, 16:45:52Z |
+| --- | --- | --- |
+| agent `/models` and chat | 200, 200 | 200, 200 |
+| vision `/models` and chat | 200, 200 | 403, 403 |
+| audio `/models` and chat | 200, 200 | 403, 403 |
+| embedding `/models` and embeddings | 200, 200 | 403, 403 |
+| tokenize | 200, a count of 3 | 403 |
+
+The clone's committed key list was then restored and rendered at 16:45:57Z. From 16:46:00Z
+`alias-check` got 401 on all nine requests, as it had on agent's `/models` before its entry was
+added, and `ai-hosting` got 200 on all nine. `git status` listed no change in the clone.
+
+- **A key reaches the aliases it lists and no other.** Each refusal's body is `authorization
+  failed`. A path off the allow-list gives 403 too under an alias the key doesn't list
+  (`/vision/v1/nothing`, `/embedding/v1/detokenize`), and 404 under one it does
+  (`/agent/v1/metrics`).
+- **An interactive key is logged under its own name.** The request log held `alias-check`'s one chat
+  to a row, `default/agent` with status 200, under `alias-check`, and the access log carried
+  `key_name` `alias-check` on every request it sent while its key was live, each 403 included.
+- **No other consumer's key is shown live.** `capstone-data-intelligence`'s last request came at
+  16:42:17Z, before the render, and from the render to 16:57:00Z the request log held no request
+  from any consumer but these two. The other seven keys rest on the rendered config, where each
+  lists the same four aliases as `ai-hosting`.
+
+## gateway-frontier
+
+The `frontier` alias ([the gateway document](../gateway.md#frontier)) on 2026-12-07: the list its
+rewrite drops, its route on mock backends on the laptop, then live on gb10-2 against the `gpt-5.2`
+deployment.
+
+**The field list.** The fields vLLM's request classes define and OpenAI's request types don't, at
+the rows' vLLM release and the latest openai-python. OpenAI's types declare `stream` on a subclass:
+
+```sh
+fields() {
+  curl -fsSL "https://raw.githubusercontent.com/$1" |
+    awk -v c="^class $2\\\\(" '$0 ~ c {f = 1; next} /^[^ ]/ {f = 0} f' |
+    grep -oP '^    \K[a-z]\w*(?=: )' | grep -vx stream | sort -u
+}
+vllm=vllm-project/vllm/v0.34.0/vllm/entrypoints/openai
+openai=openai/openai-python/v3.65.0/src/openai/types
+comm -23 <(fields $vllm/chat_completion/protocol.py ChatCompletionRequest) \
+  <(fields $openai/chat/completion_create_params.py CompletionCreateParamsBase) >chat
+comm -23 <(fields $vllm/responses/protocol.py ResponsesRequest) \
+  <(fields $openai/responses/response_create_params.py ResponseCreateParamsBase) >responses
+sort -u chat responses
+```
+
+It gave 47 fields on chat and 31 on Responses, 54 in all. Five of them, `frequency_penalty`,
+`logit_bias`, `presence_penalty`, `seed`, and `stop`, are Responses' alone and OpenAI's own on chat.
+The template drops the other 49 on both. vLLM's `StreamOptions` adds one nested field,
+`continuous_usage_stats`.
+
+**On mock backends,** from 17:05Z, the config as `hosting_gateway_render` prints it ran on
+agentgateway v1.8.1 without the telemetry, the database, or the UI, with throwaway keys, every row's
+host replaced by one mock, and Azure's by another, without TLS, that recorded each body:
+
+| Case | What the mock Azure got, or the client |
+| --- | --- |
+| Every field of vLLM's `ChatCompletionRequest`, then of its `ResponsesRequest` | no field of the list, nor `service_tier` or `max_tokens` |
+| `max_tokens` 64; with `max_completion_tokens` 32; with `max_completion_tokens` null | `max_completion_tokens` 64; 32; 64 |
+| `max_tokens` on Responses | neither it nor `max_completion_tokens` |
+| `temperature` and `top_p` with no effort, `none`, or null, on chat and Responses | both kept |
+| The same at `low`, on chat and Responses | both dropped |
+| None of the rewritten fields | none added |
+| `stream_options` of `continuous_usage_stats` alone, streaming | `include_usage` alone on chat, which the gateway adds; `{}` on Responses |
+| `input` with a stored reasoning item, an encrypted one, and one of text alone | the first two, unchanged |
+| A client `model` of `gpt-5-mini`: in the body, twice in the body, in the query, or sent as `text/plain` | the model `gpt-5.2` |
+| GET, PUT, and DELETE on the two paths; Messages, completions, embeddings, audio, `responses/<id>`, and other paths | the client gets 404, and nothing is sent on |
+| Azure answering 429, 503, 500, then 401, six requests each | each client gets that status and body with the mock's `retry-after: 17`, after one attempt, and no row gets a request |
+| Azure stopped, four requests | each client gets 503, `connection timed out`, after 11 s |
+| Azure holding an unstreamed reply for 400 s | 200 at 400.0 s |
+| Messages, with its path opened for the test | 400, "missing field `max_tokens`" |
+| The same, with the `max_tokens` rule removed too | a Responses body, `max_tokens` as `max_output_tokens`, and a thinking budget of 1,024 as `reasoning.effort` `low` with the client's `temperature` kept. The mock's bare reply then failed the translation back, 502, so the reply's form isn't shown |
+
+**Live,** gb10-2's clone rendered `949eee4` at 17:10:52Z, then `5051b45` at 17:15:12Z, with no
+`down` or `up`. Apart from the `frontier` route, the only change to the rendered config was
+`frontier` in `ai-hosting`'s aliases. The requests went from the laptop under the bulk key, each
+with an output bound, as [foundry-frontier-direct](#foundry-frontier-direct)'s runner sent them but
+to `http://gb10-2:3000/frontier/v1`. Tokens are prompt, completion, and reasoning:
+
+| Request | At | Tokens | Answer |
+| --- | --- | --- | --- |
+| chat | 17:11:23Z | 12, 8, 0 | 200, `stop` |
+| chat, streamed, without asking for usage | 17:11:25Z | 12, 8, 0 | 200, the usage in the last chunk |
+| chat, `tool_choice` `required` | 17:11:26Z | 128, 18, 0 | 200, `get_weather` for Oslo |
+| chat, `max_tokens` 16 | 17:11:27Z | 14, 16, 0 | 200, `length` at 16 |
+| chat, `max_tokens` 64 and `max_completion_tokens` 20 | 17:11:28Z | 14, 20, 0 | 200, `length` at 20 |
+| chat, `temperature` 0.7 and `top_p` 0.9 | 17:11:29Z | 12, 8, 0 | 200 |
+| the same, `reasoning_effort` `low` | 17:11:30Z | 12, 8, 0 | 200 |
+| chat, `service_tier` `priority` | 17:11:31Z | 12, 8, 0 | 200, `service_tier` `default` |
+| chat, the model `gpt-5-mini`; again with it in the query | 17:11:33Z, 17:12:10Z | 12, 8, 0 | 200, the model `gpt-5.2-2025-12-11` |
+| chat, streamed, with `top_k`, `min_p`, `repetition_penalty`, `ignore_eos`, `priority`, `chat_template_kwargs`, `skip_special_tokens`, `continuous_usage_stats`, `seed`, and a null `stop` | 17:11:33Z | 12, 8, 0 | 200 |
+| chat, as go-ai sends the agent row a tool's result: `reasoning_content`, effort `medium`, and sampling | 17:12:04Z | 162, 17, 0 | 200 |
+| Responses | 17:11:36Z | 12, 9, 0 | 200, `completed` |
+| Responses, streamed | 17:11:37Z | 12, 9, 0 | 200, the usage in the last event |
+| Responses, streamed, `stream_options.continuous_usage_stats` | 17:11:38Z | 12, 9, 0 | 200 |
+| Responses, sampling | 17:11:39Z | 12, 9, 0 | 200 |
+| Responses, sampling, effort `low`, and `service_tier` `priority` | 17:11:40Z | 12, 9, 0 | 200, `service_tier` `default` |
+| Responses, the model `gpt-5-mini`, with `max_tokens`, `top_k`, `min_p`, `ignore_eos`, `priority`, `chat_template_kwargs`, `stop`, `seed`, and both penalties | 17:11:41Z | 12, 9, 0 | 200, the model `gpt-5.2` |
+| Responses, foundry-frontier-direct's `resp-reasoning`, `store` false | 17:11:44Z | 69, 59, 37 | 200, a reasoning item with 1,848 characters of `encrypted_content`, then `get_weather` |
+| its follow-up, the reasoning sent back | 17:12:03Z, 17:15:24Z | 148, 39, 0 and 148, 40, 0 | 200, Tromsø's weather |
+
+What the deployment refused, each a 400 with Azure's own body:
+
+| Request | At | Error |
+| --- | --- | --- |
+| chat, `max_tokens` 1, [torii-smoke](#torii-smoke)'s request | 17:11:03Z | "Could not finish the message because max_tokens or model output limit was reached." |
+| chat, `stop` | 17:12:04Z | "Unsupported parameter: 'stop' is not supported with this model." |
+| chat, `logit_bias` | 17:12:05Z | "Unsupported parameter: 'logit_bias' is not supported with this model." |
+| chat, `logprobs` at effort `low` | 17:12:07Z | "Unsupported parameter: 'logprobs' is not supported with this model." |
+| Responses, a follow-up holding the agent row's reasoning as text, as go-ai's `resend_reasoning_text` sends it | 17:12:27Z | "Invalid 'input[1].content': array too long. Expected an array with maximum length 0, but got an array with length 1 instead." |
+
+`logprobs` at no effort, `seed`, `n` 2, and both penalties on chat were accepted. The last refusal
+is why `5051b45` drops such a reasoning item. On it, the same body, which the agent row had answered
+itself, got 200 at 17:15:18Z, and so did a second session begun on the agent row, at 17:15:19Z.
+
+**The smoke,** at 17:15:48Z on `5051b45`: torii-smoke's commands with `frontier` added to both
+loops, and `max_tokens` 16 in place of 1. All five aliases' `/models` listed themselves, all five
+minimal requests answered 200, and Mimir held `up` at 1 for `instance="torii:15020"`. `frontier`'s:
+
+```sh
+printf 'Authorization: Bearer %s\n' "$(<bulk.key)" | curl -s -o /dev/null -H @- \
+  -H 'content-type: application/json' -w "frontier %{http_code}\n" \
+  --data '{"model":"frontier","messages":[{"role":"user","content":"ping"}],"max_tokens":16}' \
+  http://gb10-2:3000/frontier/v1/chat/completions
+```
+
+**A key that doesn't list it.** A throwaway key, `alias-check`, interactive and listing `agent`
+alone, was added to the clone's key list, uncommitted, and rendered at 17:15:41Z. It got 200 on
+agent, and 403, `authorization failed`, on `frontier`'s `/models`, chat, and Responses. With the
+committed list restored and rendered at 17:15:46Z it got 401 on all of them, and `git status` listed
+no change in the clone.
+
+- **The alias works on both formats,** streamed and not, with tool calls and encrypted reasoning,
+  and takes the rows' requests. No reply carried `x-gateway-overflow`.
+- **Nothing but `gpt-5.2` is reached.** Live, GET on the two paths, DELETE on Responses, and
+  Messages, completions, embeddings, transcriptions, `responses/<id>`, and `metrics` each got 404,
+  and no key got 401.
+- **The log attributes it.** The request log held 41 rows for `default/frontier`, all under
+  `ai-hosting` with provider `azure` and model `gpt-5.2`: 34 answered 200, each with its tokens,
+  streamed ones included, and 7 answered 400. The 34 used 1,236 prompt and 489 completion tokens,
+  which the log prices at $0.0090.
+- **Another consumer's traffic held.** From `a2cb2be`'s load at 16:45:27Z, where
+  [gateway-key-aliases](#gateway-key-aliases) saw no other consumer, to 17:18:00Z, the log held 21
+  requests from `capstone-data-intelligence-mikoshi`, an interactive key, all from 17:12:06Z on: 16
+  to agent and 5 to embedding. Every one was a 200 from its row, before and after the renders at
+  17:15Z. No other consumer sent one, so the other six keys rest on the rendered config.
+
+## gateway-overflow-v1.8.1
+
+Overflow on agentgateway v1.8.1 with each row stopped in turn, on 2026-12-07 from 17:39:47Z to
+17:46:32Z. **This is a functional check, not a load cell:** a few requests per alias, one at a time,
+over a relay. It gives no load, throughput, or first-429 figures. The latest of those are v1.7.0's,
+in [gateway-overflow-agent](#gateway-overflow-agent),
+[gateway-overflow-vision](#gateway-overflow-vision), and
+[gateway-overflow-audio](#gateway-overflow-audio). The laptop was off the hosts' LAN:
+`tailscale ping gb10-2` answered via `DERP(iad)`, with "direct connection not established", before
+the check and after it. The bench doesn't run over a relay
+([bench/README.md](../../bench/README.md#running-a-cell)), so the requests are curl's.
+
+gb10-2's clone was at `5051b45`. The requests ran under the bulk key, from a script, `check.sh`. For
+each alias it sends the requests with the row up, renders to clear the evictions, has the row answer
+one more, and stops the row. The first request after the stop is the large body, so no earlier
+failure has evicted the row. It stops a row only when the request log holds nothing from another
+consumer for 15 minutes and the row has no request in flight. As run, without its header:
+
+```sh
+alias=$1 host=$2 container=$3 port=$4; shift 4
+out=run-$alias; mkdir "$out" || exit; log=$out/summary
+say() { echo "$(date -u +%T.%3N) $*" | tee -a "$log"; }
+send() { # send <name> <alias> <path> <body>
+  local r m
+  r=$(printf 'Authorization: Bearer %s\n' "$(<bulk.key)" | curl -s --max-time 180 -H @- -H 'content-type: application/json' \
+    --data-binary @"$4" -D "$out/$1.headers" -o "$out/$1.body" -w '%{http_code} %{time_total}s' "http://gb10-2:3000/$2/v1/$3")
+  m=$(grep -i '^x-gateway-overflow' "$out/$1.headers" | tr -d '\r')
+  say "$1 ($2/v1/$3, $(stat -c %s "$4") bytes) $r ${m:-no marker}"
+  [[ -z $m ]]
+}
+quiet() {
+  local n
+  n=$(ssh gb10-2 "docker exec -i gateway-postgres-1 psql -U agentgateway -d agentgateway -At" <quiet.sql) && [[ $n == 0 ]] &&
+    curl -sf --max-time 10 "http://$host:$port/metrics" | awk '/^vllm:num_requests_(running|waiting)\{/ {s+=$NF; f=1} END {exit !(f && s==0)}'
+}
+all() { local r name a p b; for r in "${requests[@]}"; do IFS=: read -r name a p b <<<"$r"; [[ $a == "$alias" || $1 == down ]] && send "$1-$name" "$a" "$p" "$b"; done; }
+requests=("$@")
+quiet || { say "not quiet; nothing sent"; exit 3; }
+all up
+ssh gb10-2 'cd ~/ai-hosting && bin/hosting gateway render >/dev/null 2>&1' || { say "render failed"; exit 1; }
+say rendered; sleep 5
+send up-last "$alias" chat/completions "$alias.small.json"
+quiet || { say "not quiet; row not stopped"; exit 3; }
+ssh "$host" "setsid nohup sh -c 'sleep 420; docker start $container' >/dev/null 2>&1 </dev/null &" || exit
+restart() { ssh "$host" "docker start $container >/dev/null" || ssh "$host" "docker start $container >/dev/null"; }
+trap restart EXIT; trap 'exit 130' INT TERM HUP
+ssh "$host" "docker stop $container >/dev/null" || exit; say "row stopped"
+all down
+restart; say "row started"
+for _ in $(seq 150); do curl -sf --max-time 3 "http://$host:$port/health" >/dev/null && break; sleep 2; done
+curl -sf --max-time 3 "http://$host:$port/health" >/dev/null || { say "ROW NOT HEALTHY"; exit 1; }
+say "row healthy"
+for i in $(seq 30); do send "back-$i" "$alias" chat/completions "$alias.small.json" && break; sleep 3; done
+IFS=: read -r _ _ p b <<<"${requests[0]}"; send back-large "$alias" "$p" "$b"
+say done
+```
+
+where `quiet.sql` read:
+
+```sql
+SELECT count(*) FROM request_logs WHERE agentgateway_user IS DISTINCT FROM 'ai-hosting' AND completed_at > now() - interval '15 minutes';
+```
+
+```sh
+./check.sh agent gb10-1 vllm-agent 8000 large:agent:chat/completions:agent.large.json \
+  chat:agent:chat/completions:agent.chat.json stream:agent:chat/completions:agent.stream.json \
+  frontier:frontier:chat/completions:frontier.json
+./check.sh vision gb10-2 vllm-vision 8001 large:vision:chat/completions:vision.large.json \
+  stream:vision:chat/completions:vision.stream.json messages:vision:messages:vision.messages.json \
+  responses:vision:responses:vision.responses.json
+./check.sh audio framework vllm-audio 8002 large:audio:chat/completions:audio.large.json \
+  stream:audio:chat/completions:audio.stream.json
+```
+
+The bodies: `<alias>.small.json` is "Say hi." with `max_tokens` 16. `agent.large.json` is 1,500
+numbered lines of text and a question about the last, with `max_tokens` 64. `agent.chat.json` asks
+for a sentence in at most 128 tokens, and `agent.stream.json` is the same with
+[gateway-overflow-rewrite](#gateway-overflow-rewrite)'s streaming fields. `vision.large.json` and
+`vision.stream.json` are docinfer's request on row 436 of `dense-pages.jsonl`, unstreamed and
+streamed, and `audio.large.json` and `audio.stream.json` docinfer's on row 1998 of
+`windows-30.jsonl`, built as that cell builds them. `frontier.json` is
+[gateway-frontier](#gateway-frontier)'s smoke request. The last two:
+
+```json
+{"model":"vision","max_tokens":64,"messages":[{"role":"user","content":"Name one primary color."}]}
+{"model":"vision","max_output_tokens":64,"input":"Name one primary color."}
+```
+
+With the row stopped, in the order sent. The marker is the reply's `x-gateway-overflow: azure`; the
+attempt is the access log's `retry.attempt`, absent when the first attempt is the one answered; the
+tokens are prompt and completion:
+
+| Request | Body, bytes | At | Status | Marker | Attempt | Tokens |
+| --- | --- | --- | --- | --- | --- | --- |
+| agent, large chat | 77,005 | 17:40:12Z | 200 | yes | 2 | 17,077, 64 |
+| agent, chat | 114 | 17:40:13Z | 200 | yes | | 75, 63 |
+| agent, chat, streamed | 228 | 17:40:14Z | 200 | yes | | 75, 58 |
+| frontier, chat | 83 | 17:40:15Z | 200 | no | | 7, 4 |
+| vision, a dense page | 319,263 | 17:42:52Z | 200 | yes | 2 | 948, 896 |
+| vision, the page, streamed | 319,262 | 17:43:02Z | 200 | yes | 1 | 948, 1,032 |
+| vision, Messages | 100 | 17:43:12Z | 400 | yes | | |
+| vision, Responses | 76 | 17:43:12Z | 400 | yes | | |
+| audio, a 30 s window | 1,200,139 | 17:45:07Z | 200 | yes | 2 | 357, 65 |
+| audio, the window, streamed | 1,200,208 | 17:45:11Z | 200 | yes | | 357, 65 |
+
+Each row's return:
+
+| Alias | Row stopped | Row started | Healthy | First request after it |
+| --- | --- | --- | --- | --- |
+| agent | 17:40:12Z | 17:40:16Z | 17:41:19Z | 17:41:19Z, the row's, no marker |
+| vision | 17:42:52Z | 17:43:12Z | 17:44:00Z | 17:44:01Z, the row's, no marker |
+| audio | 17:45:07Z | 17:45:14Z | 17:46:17Z | 17:46:17Z, the row's, no marker |
+
+- **A chat overflows on all three aliases,** streamed and not. Every chat got 200 from Azure with
+  the marker, and every request with the row up got 200 from the row without it. After its restart
+  each row also answered its large body again.
+- **A large body is carried to Azure from a stopped row.** The first request after each stop, 77 KB,
+  319 KB, and 1.2 MB, was answered by Azure on attempt 2, its third. v1.7.0 gave the client the
+  row's 503 for a body over 64 KiB. The log names only the endpoint that answered. That the first
+  two attempts went to the row is inferred: it is the first group, it had answered seconds before
+  the stop, and it takes two failures to evict it. The [mocks](#torii-v181) counted the same two.
+- **The streamed page was retried too,** once: it came 9.5 s after the first page, past the row's 5
+  s eviction.
+- **Vision's overflow refuses Messages and Responses.** With the row up, both got 200. With it
+  stopped, Messages got the gateway's own 400, "failed to parse Messages request: missing field
+  `max_tokens`", with no row in the request log. Responses got Azure's 400, "Unsupported parameter:
+  'reasoning_effort'. In the Responses API, this parameter has moved to 'reasoning.effort'." The
+  errors point to `vision-azure`'s rewrite, which removes `max_tokens` and sets `reasoning_effort`
+  whatever the format. On a mock Azure, on 2026-12-07, v1.7.0 and v1.8.1 behaved the same: both
+  answered Messages with the same 400 for the missing `max_tokens`, and both sent Azure the same
+  Responses body, carrying the `reasoning_effort` Azure refuses. Neither result shows how v1.8.1
+  translates a Messages request.
+- **`frontier` is unaffected by a stopped row:** 200 from `gpt-5.2`, unmarked, with agent stopped.
+- **No other consumer was affected.** From 17:24:22Z to the end the request log held `ai-hosting`'s
+  requests alone. The last requests, from 17:46:31Z, one to each row alias, embedding included, got
+  200 from the row with no marker, and the clone held no change.
+- **The spend was about $0.013.** The request log prices agent, vision, and `frontier` at $0.0071.
+  It has no price for audio, whose two windows, of 281 audio and 76 text tokens each, come to
+  $0.0060 at prices.azure.com's $10, $0.60, and $2.40 per 1M tokens of audio input, text input, and
+  text output.

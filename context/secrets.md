@@ -5,9 +5,9 @@ principle](https://github.com/standards-lab/architecture/blob/main/principles/de
 which holds the convention and every procedure. The [README](../README.md#secrets) lists the
 secrets and recipients. What follows is ai-hosting's own.
 
-- `AZURE_FOUNDRY_KEY` is the Azure AI Foundry account's key and `AZURE_FOUNDRY_ACCOUNT` its
-  resource name; the [gateway](gateway.md)'s overflow to Azure AI Foundry reads both.
-  The values came from spike-model-gateway's `.state/azure`.
+- `AZURE_FOUNDRY_KEY` is the Azure AI Foundry account's key and `AZURE_FOUNDRY_ACCOUNT` its resource
+  name; the [gateway](gateway.md)'s overflow and its `frontier` alias use both. The values came from
+  spike-model-gateway's `.state/azure`.
 - `AI_GATEWAY_TOKEN` is ai-hosting's own gateway key, consumer `ai-hosting` in the bulk class,
   issued by `hosting key issue` for the bulk class's checks and upgrade measures
   ([gateway document](../docs/gateway.md#keys)).
@@ -15,8 +15,9 @@ secrets and recipients. What follows is ai-hosting's own.
   Foundry key and account from this file, and the [gateway
   document](../docs/gateway.md#secrets-and-postgres) says how each reaches Torii, the workspace's
   agentgateway deployment, with no secret in the rendered config. `hosting key issue` writes an
-  issued key into the consumer repository's own `fnox.toml`, and ai-hosting commits only its
-  SHA-256 ([gateway document](../docs/gateway.md#keys)).
+  issued key into the consumer repository's own `fnox.toml`, under the variable its `--variable`
+  names, and ai-hosting commits only its SHA-256, class, and aliases
+  ([gateway document](../docs/gateway.md#keys)).
 - `scripts/lint-secrets.sh` is the principle's `lint-secrets`; go-ai and docinfer carry copies
   that differ only in their `See` line.
 - Azurite's well-known key, MinIO's admin/secret, Postgres's "app", go-web-service's
