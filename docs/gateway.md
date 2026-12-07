@@ -347,7 +347,10 @@ policy](#azures-own-errors)):
   v1.7.0 held 64 KiB and returned the row's 503 for a larger body. The config leaves
   `frontendPolicies.http.maxBufferSize` unset, since a lower limit would take the overflow from the
   requests with images and audio. The cost is memory: each request in flight can hold its body
-  until it is answered ([torii-v1.8.1](findings/gateway.md#torii-v181)).
+  until it is answered ([torii-v1.8.1](findings/gateway.md#torii-v181)). With each row stopped, the
+  first request, a body of 77 KB on agent, 319 KB on vision, and 1.2 MB on audio, was answered by
+  Azure on its third attempt
+  ([gateway-overflow-v1.8.1](findings/gateway.md#gateway-overflow-v181)).
 - **Row health.** A reply is unhealthy on 503 or a failed connection, which has no reply and so no
   `response.code`. Two in a row evict the row for 5 s, and each later eviction lasts 5 s times the
   evictions so far. From v1.8 a client that hangs up before its reply doesn't count; at v1.7.0 two
@@ -389,7 +392,7 @@ down (behaviors 7, 8)").
 | Alias | Deployment | Capacity | Processed | Formats |
 | --- | --- | --- | --- | --- |
 | agent | `gpt-oss-120b`, DataZoneStandard | 133 | within the data zone | Chat Completions; Messages translated to it |
-| vision | `gpt-5-mini` 2025-08-07, GlobalStandard | 41 | globally | Chat Completions and Responses; Messages translated to Responses |
+| vision | `gpt-5-mini` 2025-08-07, GlobalStandard | 41 | globally | Chat Completions; the rewrite breaks Responses and Messages, below |
 | audio | `gpt-audio-mini` 2025-12-15, GlobalStandard | 30 | globally | Chat Completions, only with audio in or out |
 | embedding | none | | | |
 
@@ -405,7 +408,7 @@ backend ([Frontier](#frontier)).
 - **The overflow switches.** [`overflow.toml`](../compose/torii/overflow.toml) holds one switch
   per alias with an Azure group behind its row; `false` drops that alias's group at the next render.
 - **The rewrite.** Each Azure provider's `ai` transformations drop what its deployment refuses, so
-  a client sends the alias the same request whether the row or Azure answers: `agent-azure`
+  a client sends the alias the same chat whether the row or Azure answers: `agent-azure`
   removes vLLM's `ignore_eos`; `vision-azure` moves `max_tokens` to `max_completion_tokens`, keeping
   a client's own `max_completion_tokens`, removes `top_p` and `top_k`, and sets `reasoning_effort`
   to `minimal`, so the client's bound stays a bound on text; `audio-azure` keeps only
@@ -414,9 +417,12 @@ backend ([Frontier](#frontier)).
   so a row's request is never rewritten
   ([gateway-overflow-rewrite](findings/gateway.md#gateway-overflow-rewrite)).
 - **The marker.** Every reply from an overflow provider carries `x-gateway-overflow: azure`, set by
-  its response header policy; a row's reply never does. In the overflow cells, every Azure reply
-  carried it, 429s too, and the first request after each row's restart was the row's, without it
-  ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent) and the cells after it).
+  its response header policy; a row's reply never does. In v1.7.0's load cells every Azure reply
+  carried it, 429s too
+  ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent) and the two cells after it),
+  and so did every overflow reply in v1.8.1's functional check, 400s included
+  ([gateway-overflow-v1.8.1](findings/gateway.md#gateway-overflow-v181)). In both, the first
+  request after each row's restart was the row's, without it.
   Each Azure provider sets `providerOverride: azure`, so the access log's `gen_ai.provider.name`
   reads `azure` there and `custom` on a row's.
 
@@ -438,7 +444,10 @@ its parity (behavior 12)"; [answer.md][f-answer], "The revalidation (behaviors 4
   and replaces its reasoning effort with `minimal`. At its default effort gpt-5-mini spent
   docinfer's whole 2,048-token bound reasoning on a dense page and returned no text; at minimal it
   transcribed the page in 971 tokens, matching the row's 952
-  ([gateway-overflow-minimal](findings/gateway.md#gateway-overflow-minimal)).
+  ([gateway-overflow-minimal](findings/gateway.md#gateway-overflow-minimal)). A Messages or
+  Responses request, which the row answers, gets 400 on overflow: the rewrite removes the
+  `max_tokens` Messages requires, and sets `reasoning_effort`, which Azure's Responses refuses
+  ([gateway-overflow-v1.8.1](findings/gateway.md#gateway-overflow-v181)).
 - **audio:** its content leaves the data zone; it refuses a text-only chat, and the gateway's own
   typed parser refuses audio inside a Responses request on overflow (400, "failed to parse
   Responses request").
@@ -558,9 +567,9 @@ overflow draw on the same credit, so the control the gateway does have is which 
 **Capacity.** A unit of capacity is 1,000 tokens a minute, with a request limit that grows with it;
 Azure answers 429 past either, which an overflow provider's health policy turns into an eviction
 ([Row refusals, retry, and health](#row-refusals-retry-and-health)). Each overflow deployment is
-sized to its row's peak, capped by the region's quota. The overflow cells ran at first values of 100
-for agent, 50 for vision, and 30 for audio; the final capacities, below, follow from those cells and
-the rows' peaks.
+sized to its row's peak, capped by the region's quota. v1.7.0's overflow load cells ran at first
+values of 100 for agent, 50 for vision, and 30 for audio; the final capacities, below, follow from
+those cells and the rows' peaks.
 
 ```sh
 az cognitiveservices account deployment create --name <account> --resource-group <group> \
@@ -633,11 +642,11 @@ az cognitiveservices account deployment create --name <account> --resource-group
 
 Each answered `provisioningState` `Succeeded`, at capacity 133 and 41, with token limits of
 133,000 and 41,000 a minute and request limits of 133 and 41 a minute. Audio's deployment stays at
-30, its quota, with no command. In the cells Azure enforced its limits loosely: vision's ran about
-57 pages and 160,000 tokens a minute at capacity 50 with no 429, and audio's 8 windows a second
-at capacity 30 for 32 s before its first 429
-([gateway-overflow-audio](findings/gateway.md#gateway-overflow-audio)); agent's, whose turns read
-8,300 to 9,700 prompt tokens, got its first 429 3.8 s in
+30, its quota, with no command. No load cell has run at 133 and 41, or on v1.8.1. In v1.7.0's, at
+the first values, Azure enforced its limits loosely: vision's ran about 57 pages and 160,000 tokens
+a minute at capacity 50 with no 429, and audio's 8 windows a second at capacity 30 for 32 s before
+its first 429 ([gateway-overflow-audio](findings/gateway.md#gateway-overflow-audio)); agent's, whose
+turns read 8,300 to 9,700 prompt tokens, got its first 429 3.8 s in
 ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent)).
 
 **The embedding deployment, deleted.** The account's `text-embedding-3-small` deployment,
@@ -879,9 +888,10 @@ embeddings requests in flight per replica, set by its configuration's `bounds` b
   then `up`, returns it at once ([watch
   register](watch.md#agentgateway-eviction-growth-without-a-cap)).
 - **With both groups evicted,** the load balancer still picks an evicted provider rather than
-  none, so a request can reach a row that is still out. When Azure's 429s evicted its group while
-  the agent row was stopped, the next 72 requests went to the row, each a 503 within 2 s
-  ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent)).
+  none, so a request can reach a row that is still out. On v1.7.0, when Azure's 429s evicted its
+  group while the agent row was stopped, the next 72 requests went to the row, each a 503 within 2 s
+  ([gateway-overflow-agent](findings/gateway.md#gateway-overflow-agent)). v1.8.1 does the same on
+  mock backends ([torii-v1.8.1](findings/gateway.md#torii-v181)).
 - **A powered-down host is slow to overflow.** In the spike, with a Strix Halo host powered down,
   each attempt waited out a connect timeout of about 11 s ([priority.md][f-priority], "A row down
   (behaviors 7, 8)"), so the request whose two failed attempts evict the row reaches Azure only

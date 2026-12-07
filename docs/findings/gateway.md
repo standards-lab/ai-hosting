@@ -19,13 +19,18 @@ a throwaway key of its own.
 
 | Tool | Version |
 | --- | --- |
-| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), [gateway-key-aliases](#gateway-key-aliases), and [gateway-frontier](#gateway-frontier), v1.7.0 in every other cell |
+| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), [gateway-key-aliases](#gateway-key-aliases), [gateway-frontier](#gateway-frontier), and [gateway-overflow-v1.8.1](#gateway-overflow-v181), v1.7.0 in every other cell |
 | vLLM | v0.34.0, each row as its class profile renders it |
 | GuideLLM | 0.8.1, in the bench environment ([bench/README.md](../../bench/README.md)) |
 | curl | 8.23.0, the laptop's |
 | jq | 1.8.2, the laptop's |
 
-The client is the laptop on the LAN, `tailscale ping gb10-2` direct.
+The client is the laptop. Before 2026-12-07 it was on the LAN, `tailscale ping gb10-2` direct. In
+[gateway-overflow-v1.8.1](#gateway-overflow-v181) it was on another network, the ping answering
+only through a DERP relay. The live parts of [torii-v1.8.1](#torii-v181),
+[gateway-key-aliases](#gateway-key-aliases), and [gateway-frontier](#gateway-frontier) probably ran
+over the relay too: the laptop's NetworkManager log has it joining that network at 16:20:56Z, before
+the first of them. No ping was recorded with those cells, so their path is inferred, not measured.
 
 ## gateway-buckets
 
@@ -938,8 +943,8 @@ The 35,549 earlier rows were all there. Mimir held `up` at 1 for `instance="tori
   vision, and 30 to audio, every one a 200 from its row. No interactive key sent a request in that
   time, so this cell shows an interactive key's attribution on the mocks alone;
   [gateway-key-aliases](#gateway-key-aliases) shows it live.
-- **No reply carried the overflow marker,** so nothing went to Azure. The larger retry isn't yet
-  shown on a live row, which takes stopping one.
+- **No reply carried the overflow marker,** so nothing went to Azure. The larger retry on
+  a stopped row is in [gateway-overflow-v1.8.1](#gateway-overflow-v181).
 
 ## gateway-key-aliases
 
@@ -1125,3 +1130,142 @@ no change in the clone.
   requests from `capstone-data-intelligence-mikoshi`, an interactive key, all from 17:12:06Z on: 16
   to agent and 5 to embedding. Every one was a 200 from its row, before and after the renders at
   17:15Z. No other consumer sent one, so the other six keys rest on the rendered config.
+
+## gateway-overflow-v1.8.1
+
+Overflow on agentgateway v1.8.1 with each row stopped in turn, on 2026-12-07 from 17:39:47Z to
+17:46:32Z. **This is a functional check, not a load cell:** a few requests per alias, one at a time,
+over a relay. It gives no load, throughput, or first-429 figures. The latest of those are v1.7.0's,
+in [gateway-overflow-agent](#gateway-overflow-agent),
+[gateway-overflow-vision](#gateway-overflow-vision), and
+[gateway-overflow-audio](#gateway-overflow-audio). The laptop was off the hosts' LAN:
+`tailscale ping gb10-2` answered via `DERP(iad)`, with "direct connection not established", before
+the check and after it. The bench doesn't run over a relay
+([bench/README.md](../../bench/README.md#running-a-cell)), so the requests are curl's.
+
+gb10-2's clone was at `5051b45`. The requests ran under the bulk key, from a script, `check.sh`. For
+each alias it sends the requests with the row up, renders to clear the evictions, has the row answer
+one more, and stops the row. The first request after the stop is the large body, so no earlier
+failure has evicted the row. It stops a row only when the request log holds nothing from another
+consumer for 15 minutes and the row has no request in flight. As run, without its header:
+
+```sh
+alias=$1 host=$2 container=$3 port=$4; shift 4
+out=run-$alias; mkdir "$out" || exit; log=$out/summary
+say() { echo "$(date -u +%T.%3N) $*" | tee -a "$log"; }
+send() { # send <name> <alias> <path> <body>
+  local r m
+  r=$(printf 'Authorization: Bearer %s\n' "$(<bulk.key)" | curl -s --max-time 180 -H @- -H 'content-type: application/json' \
+    --data-binary @"$4" -D "$out/$1.headers" -o "$out/$1.body" -w '%{http_code} %{time_total}s' "http://gb10-2:3000/$2/v1/$3")
+  m=$(grep -i '^x-gateway-overflow' "$out/$1.headers" | tr -d '\r')
+  say "$1 ($2/v1/$3, $(stat -c %s "$4") bytes) $r ${m:-no marker}"
+  [[ -z $m ]]
+}
+quiet() {
+  local n
+  n=$(ssh gb10-2 "docker exec -i gateway-postgres-1 psql -U agentgateway -d agentgateway -At" <quiet.sql) && [[ $n == 0 ]] &&
+    curl -sf --max-time 10 "http://$host:$port/metrics" | awk '/^vllm:num_requests_(running|waiting)\{/ {s+=$NF; f=1} END {exit !(f && s==0)}'
+}
+all() { local r name a p b; for r in "${requests[@]}"; do IFS=: read -r name a p b <<<"$r"; [[ $a == "$alias" || $1 == down ]] && send "$1-$name" "$a" "$p" "$b"; done; }
+requests=("$@")
+quiet || { say "not quiet; nothing sent"; exit 3; }
+all up
+ssh gb10-2 'cd ~/ai-hosting && bin/hosting gateway render >/dev/null 2>&1' || { say "render failed"; exit 1; }
+say rendered; sleep 5
+send up-last "$alias" chat/completions "$alias.small.json"
+quiet || { say "not quiet; row not stopped"; exit 3; }
+ssh "$host" "setsid nohup sh -c 'sleep 420; docker start $container' >/dev/null 2>&1 </dev/null &" || exit
+restart() { ssh "$host" "docker start $container >/dev/null" || ssh "$host" "docker start $container >/dev/null"; }
+trap restart EXIT; trap 'exit 130' INT TERM HUP
+ssh "$host" "docker stop $container >/dev/null" || exit; say "row stopped"
+all down
+restart; say "row started"
+for _ in $(seq 150); do curl -sf --max-time 3 "http://$host:$port/health" >/dev/null && break; sleep 2; done
+curl -sf --max-time 3 "http://$host:$port/health" >/dev/null || { say "ROW NOT HEALTHY"; exit 1; }
+say "row healthy"
+for i in $(seq 30); do send "back-$i" "$alias" chat/completions "$alias.small.json" && break; sleep 3; done
+IFS=: read -r _ _ p b <<<"${requests[0]}"; send back-large "$alias" "$p" "$b"
+say done
+```
+
+where `quiet.sql` read:
+
+```sql
+SELECT count(*) FROM request_logs WHERE agentgateway_user IS DISTINCT FROM 'ai-hosting' AND completed_at > now() - interval '15 minutes';
+```
+
+```sh
+./check.sh agent gb10-1 vllm-agent 8000 large:agent:chat/completions:agent.large.json \
+  chat:agent:chat/completions:agent.chat.json stream:agent:chat/completions:agent.stream.json \
+  frontier:frontier:chat/completions:frontier.json
+./check.sh vision gb10-2 vllm-vision 8001 large:vision:chat/completions:vision.large.json \
+  stream:vision:chat/completions:vision.stream.json messages:vision:messages:vision.messages.json \
+  responses:vision:responses:vision.responses.json
+./check.sh audio framework vllm-audio 8002 large:audio:chat/completions:audio.large.json \
+  stream:audio:chat/completions:audio.stream.json
+```
+
+The bodies: `<alias>.small.json` is "Say hi." with `max_tokens` 16. `agent.large.json` is 1,500
+numbered lines of text and a question about the last, with `max_tokens` 64. `agent.chat.json` asks
+for a sentence in at most 128 tokens, and `agent.stream.json` is the same with
+[gateway-overflow-rewrite](#gateway-overflow-rewrite)'s streaming fields. `vision.large.json` and
+`vision.stream.json` are docinfer's request on row 436 of `dense-pages.jsonl`, unstreamed and
+streamed, and `audio.large.json` and `audio.stream.json` docinfer's on row 1998 of
+`windows-30.jsonl`, built as that cell builds them. `frontier.json` is
+[gateway-frontier](#gateway-frontier)'s smoke request. The last two:
+
+```json
+{"model":"vision","max_tokens":64,"messages":[{"role":"user","content":"Name one primary color."}]}
+{"model":"vision","max_output_tokens":64,"input":"Name one primary color."}
+```
+
+With the row stopped, in the order sent. The marker is the reply's `x-gateway-overflow: azure`; the
+attempt is the access log's `retry.attempt`, absent when the first attempt is the one answered; the
+tokens are prompt and completion:
+
+| Request | Body, bytes | At | Status | Marker | Attempt | Tokens |
+| --- | --- | --- | --- | --- | --- | --- |
+| agent, large chat | 77,005 | 17:40:12Z | 200 | yes | 2 | 17,077, 64 |
+| agent, chat | 114 | 17:40:13Z | 200 | yes | | 75, 63 |
+| agent, chat, streamed | 228 | 17:40:14Z | 200 | yes | | 75, 58 |
+| frontier, chat | 83 | 17:40:15Z | 200 | no | | 7, 4 |
+| vision, a dense page | 319,263 | 17:42:52Z | 200 | yes | 2 | 948, 896 |
+| vision, the page, streamed | 319,262 | 17:43:02Z | 200 | yes | 1 | 948, 1,032 |
+| vision, Messages | 100 | 17:43:12Z | 400 | yes | | |
+| vision, Responses | 76 | 17:43:12Z | 400 | yes | | |
+| audio, a 30 s window | 1,200,139 | 17:45:07Z | 200 | yes | 2 | 357, 65 |
+| audio, the window, streamed | 1,200,208 | 17:45:11Z | 200 | yes | | 357, 65 |
+
+Each row's return:
+
+| Alias | Row stopped | Row started | Healthy | First request after it |
+| --- | --- | --- | --- | --- |
+| agent | 17:40:12Z | 17:40:16Z | 17:41:19Z | 17:41:19Z, the row's, no marker |
+| vision | 17:42:52Z | 17:43:12Z | 17:44:00Z | 17:44:01Z, the row's, no marker |
+| audio | 17:45:07Z | 17:45:14Z | 17:46:17Z | 17:46:17Z, the row's, no marker |
+
+- **A chat overflows on all three aliases,** streamed and not. Every chat got 200 from Azure with
+  the marker, and every request with the row up got 200 from the row without it. After its restart
+  each row also answered its large body again.
+- **A large body is carried to Azure from a stopped row.** The first request after each stop, 77 KB,
+  319 KB, and 1.2 MB, was answered by Azure on attempt 2, its third. v1.7.0 gave the client the
+  row's 503 for a body over 64 KiB. The log names only the endpoint that answered. That the first
+  two attempts went to the row is inferred: it is the first group, it had answered seconds before
+  the stop, and it takes two failures to evict it. The [mocks](#torii-v181) counted the same two.
+- **The streamed page was retried too,** once: it came 9.5 s after the first page, past the row's 5
+  s eviction.
+- **Vision's overflow refuses Messages and Responses.** With the row up, both got 200. With it
+  stopped, Messages got the gateway's own 400, "failed to parse Messages request: missing field
+  `max_tokens`", with no row in the request log. Responses got Azure's 400, "Unsupported parameter:
+  'reasoning_effort'. In the Responses API, this parameter has moved to 'reasoning.effort'." The
+  errors point to `vision-azure`'s rewrite, which removes `max_tokens` and sets `reasoning_effort`
+  whatever the format. The rewrite dates from v1.7.0, where no cell here tried either format, so
+  this doesn't show a change in v1.8.1, nor how its Messages translation behaves.
+- **`frontier` is unaffected by a stopped row:** 200 from `gpt-5.2`, unmarked, with agent stopped.
+- **No other consumer was affected.** From 17:24:22Z to the end the request log held `ai-hosting`'s
+  requests alone. The last requests, from 17:46:31Z, one to each row alias, embedding included, got
+  200 from the row with no marker, and the clone held no change.
+- **The spend was about $0.013.** The request log prices agent, vision, and `frontier` at $0.0071.
+  It has no price for audio, whose two windows, of 281 audio and 76 text tokens each, come to
+  $0.0060 at prices.azure.com's $10, $0.60, and $2.40 per 1M tokens of audio input, text input, and
+  text output.

@@ -14,11 +14,13 @@ The layout holds on vLLM v0.34.0. The four rows ran together
 ([layout](../docs/findings/vision.md#layout)): agent, audio, and embedding matched their rows alone
 within their hosts' run noise, and vision matched at 2, 4, and 8 streams; at 32 it decoded no
 slower, while the pages finished inside the second half read 3–4% under, past gb10-2's 1.5%. Each
-row's cap and load target follow its cells. Overflow to Azure works live for agent, vision, and
-audio ([gateway findings](../docs/findings/gateway.md)). Torii's fifth alias, `frontier`, has no
-row: it is `gpt-5.2` on the same Foundry account ([frontier](../docs/gateway.md#frontier)). go-ai's,
-tools/infer's, and docinfer's live tiers pass through the gateway under their own keys
-([client-tiers](../docs/findings/gateway.md#client-tiers)).
+row's cap and load target follow its cells. Overflow to Azure works live for chats to agent, vision,
+and audio on agentgateway v1.8.1
+([gateway-overflow-v1.8.1](../docs/findings/gateway.md#gateway-overflow-v181)); vision's overflow
+refuses Messages and Responses, and the overflow load figures are v1.7.0's. Torii's fifth alias,
+`frontier`, has no row: it is `gpt-5.2` on the same Foundry account
+([frontier](../docs/gateway.md#frontier)). go-ai's, tools/infer's, and docinfer's live tiers pass
+through the gateway under their own keys ([client-tiers](../docs/findings/gateway.md#client-tiers)).
 
 A row is one vLLM container serving one model under its role's alias (`agent`, `vision`, `audio`,
 `embedding`); a host class is `gb10` or `strix-halo`.
