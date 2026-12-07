@@ -46,7 +46,7 @@ hosting_key_aliases() {
   aliases=$(jq -nc --arg aliases "$1" '$aliases | split(",")') || return
   # shellcheck disable=SC2016 # $template is jq's, bound by --argjson.
   hosting_gateway_report "key issue" "$aliases" \
-    '($template | routed_aliases) as $aliases | alias_list_errors($aliases; ["aliases"])' \
+    'alias_list_errors($template | routed_aliases; ["aliases"])' \
     --argjson template "$2" || return
   echo "$aliases"
 }

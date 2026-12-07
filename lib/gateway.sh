@@ -57,18 +57,15 @@ hosting_gateway_template() {
 }
 
 # Prints the key list at the path given, compose/torii/keys.toml when none is, decoded to
-# JSON, once it validates against the key classes and aliases of the template given, decoded to
-# JSON (hosting_gateway_template): each [[keys]] entry a consumer, lowercase letters, digits, and
-# hyphens; its class, one the template defines; aliases, a list of one or more the template routes;
-# and its key's SHA-256 hash in sha256, 64 lowercase hex digits; no consumer or hash listed twice.
-# Prints each error as the key list's and fails, printing nothing, when it is invalid:
-# hosting_gateway_keys <template> [path].
+# JSON, once it validates (key_errors in lib/gateway.jq) against the key classes and aliases of the
+# template given, decoded to JSON (hosting_gateway_template). Prints each error as the key list's
+# and fails, printing nothing, when it is invalid: hosting_gateway_keys <template> [path].
 hosting_gateway_keys() {
   local name=compose/torii/keys.toml keys
   keys=$(hosting_gateway_toml "${2:-$HOSTING_GATEWAY/keys.toml}" "$name") || return
   # shellcheck disable=SC2016 # $template is jq's, bound by --argjson.
   hosting_gateway_report "$name" "$keys" \
-    '($template | routed_aliases) as $aliases | key_errors($template | key_classes; $aliases)' \
+    'key_errors($template | key_classes; $template | routed_aliases)' \
     --argjson template "$1" || return
   echo "$keys"
 }

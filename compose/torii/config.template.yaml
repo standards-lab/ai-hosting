@@ -1,7 +1,4 @@
-# Torii's config template: lib/gateway.sh renders it into config.yaml with each row's port
-# and model from the class profiles, each host backend that names an alias with that alias's row
-# host and port, the deployment of an alias with no row in its model list, each route with the rule
-# that asks the key for its alias, each key from keys.toml, and the switches in overflow.toml.
+# Torii's config template, which lib/gateway.sh renders into config.yaml.
 # See docs/gateway.md
 config:
   adminAddr: localhost:15000
