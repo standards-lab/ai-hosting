@@ -80,7 +80,9 @@ recovered, but the live requests should cost well under $1.
 
 ## Progress
 
-slices 2/5 committed · standards — · spec — · editor —
+slices 1, 2, 3, and 5 of 5 committed; slice 4 waits · standards — · spec — · editor —
+- escalation, slice 4: when may the agent, vision, and audio rows stop, one at a time? awaiting the
+  architect
 
 ## Decisions
 
