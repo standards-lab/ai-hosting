@@ -1,6 +1,6 @@
 # goal · frontier-models
 
-- **State:** building
+- **State:** brief ready
 - **Task:** torii-frontier
 - **Branch:** torii-frontier
 
