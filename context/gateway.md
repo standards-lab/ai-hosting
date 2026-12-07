@@ -1,7 +1,7 @@
 # The gateway
 
 This note records where each part of the gateway comes from. The gateway is Torii, the workspace's
-agentgateway v1.8.1 deployment: a compose stack running on gb10-2 from ai-hosting's clone, with the
+agentgateway deployment: a compose stack running on gb10-2 from ai-hosting's clone, with the
 `gateway` group that runs it and the `key` group that issues its consumers' keys. [The gateway
 document](../docs/gateway.md) holds the requirements, the reasoning behind each setting and amount,
 the key procedure, how the stack is operated, and the open gaps. The [watch

@@ -1,6 +1,6 @@
 # The gateway
 
-Torii, the workspace's agentgateway v1.8.1 deployment, fronts the four vLLM rows and one frontier
+Torii, the workspace's agentgateway deployment, fronts the four vLLM rows and one frontier
 model on Azure AI Foundry from one compose stack on gb10-2, run from that host's clone of ai-hosting
 by the `hosting gateway` group. Each alias has its own base URL, `http://gb10-2:3000/<alias>/v1`,
 behind a key the `hosting key` group issues. This document holds the gateway's requirements, the
@@ -63,8 +63,8 @@ the observability services.
 
 | Service | Image | Publishes | Holds |
 | --- | --- | --- | --- |
-| Torii | `cr.agentgateway.dev/agentgateway` v1.8.1 | the consumer port, 3000, on gb10-2's tailnet address; the UI, 3001, on gb10-2's loopback | nothing; reads its config from the mounted directory |
-| Postgres | `postgres` 19.0-alpine | nothing | the request log |
+| Torii | `cr.agentgateway.dev/agentgateway` | the consumer port, 3000, on gb10-2's tailnet address; the UI, 3001, on gb10-2's loopback | nothing; reads its config from the mounted directory |
+| Postgres | `postgres` | nothing | the request log |
 | OpenTelemetry Collector | `otel/opentelemetry-collector-contrib` | nothing | nothing |
 | Tempo | `grafana/tempo` | nothing | traces, 24 h |
 | Mimir | `grafana/mimir` | nothing | metrics |

@@ -66,7 +66,7 @@ and
 - **Kind:** deprecation.
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, the image pinned in
   [`compose/torii/Dockerfile`](../compose/torii/Dockerfile) (v1.8.1).
-- **Relies on:** the gateway's four routes, `/<alias>/v1` on the `consumer` port, each with an
+- **Relies on:** the gateway's alias routes, `/<alias>/v1` on the `consumer` port, each with an
   inline `ai` backend
   ([`compose/torii/config.template.yaml`](../compose/torii/config.template.yaml);
   [the gateway document](gateway.md#route-ai-not-the-llm-section)). The spike's task `routing`

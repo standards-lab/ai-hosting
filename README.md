@@ -7,7 +7,7 @@ and operation. The working context starts at [`context/README.md`](context/READM
 
 ## Torii
 
-Torii is the workspace's deployment of [agentgateway](https://agentgateway.dev), v1.8.1, and the
+Torii is the workspace's deployment of [agentgateway](https://agentgateway.dev) and the
 one path from a consumer to a model. A torii (鳥居) is the gate that marks where a shrine's sacred
 ground begins. Torii marks the boundary every model call passes through. Its name comes from the
 same Shinto set as the capstone's services: Bunrei processes, Mikoshi holds the knowledge people
