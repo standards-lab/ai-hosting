@@ -53,26 +53,10 @@
 
 ## Pending edits
 
-- standards-lab · retro: ai-hosting's STANDARDS.md says a held pin carries its reason beside it, but
-  currency reads holds only from `mise.bench.toml`'s `HOLDS`, so a held pin in a Dockerfile or
-  `mise.toml` has its reason in another file. `HOLDS` is empty until secrets-adoption holds fnox.
-  Decide before then whether the pin gains a See line, the standard is reworded, or `HOLDS` moves to
-  `mise.toml`.
-- standards-lab · roadmap: a backlog goal to fix `vision-azure`'s rewrite. On overflow, Messages and
-  Responses get 400, because the rewrite drops `max_tokens` and sets `reasoning_effort` whatever the
-  format (ai-hosting's `docs/findings/gateway.md`, gateway-overflow-v1.8.1).
-- standards-lab · roadmap/experiment.harness.spike-go-harness.toml, before `requests` is planned:
-  `frontier` exists, so drop "once that alias exists" from `requests` and "once it exists" from
-  `compaction-measurement`. `requests` issues the key with `hosting key issue`, which requires
-  `--variable` and `--aliases`; list `agent` and `frontier`. `frontier` serves Chat Completions and
-  Responses, not Messages. ai-hosting has no go-ai profile for it, and its
-  `scripts/lint-go-ai-profiles.sh` refuses one, so the spike keeps any it needs.
-- standards-lab · context/ai-hosting.md, "The gateway": "Torii (agentgateway v1.7.0) fronts the
-  rows" loses the version, which the Dockerfile holds, and gains `frontier`, gpt-5.2 on Azure with
-  no row. The keys sentence gains each key's alias list, with 403 for any other alias. "Routes only
-  the eight serving paths" holds for the rows; `frontier` has two. The cloud spend paragraph gains
-  `frontier`'s capacity, 3,000, its $20 alert, and that the subscription's spending limit is the
-  only cap.
-- standards-lab · context/ai-hosting.md, "Overflow to Azure AI Foundry": "a client addresses an
-  alias without knowing which backend answers" doesn't hold for vision, whose overflow refuses
-  Messages and Responses.
+- standards-lab · roadmap/experiment.harness.spike-go-harness.toml: handed to the spike-go-harness
+  session on 2026-12-07; drop this once its goal record holds it. `frontier` exists, so drop "once
+  that alias exists" from `requests` and "once it exists" from `compaction-measurement`. `requests`
+  issues the key with `hosting key issue`, which requires `--variable` and `--aliases`; list `agent`
+  and `frontier`. `frontier` serves Chat Completions and Responses, not Messages. ai-hosting has no
+  go-ai profile for it, and its `scripts/lint-go-ai-profiles.sh` refuses one, so the spike keeps any
+  it needs. `compaction` counts with `Tokenize`, which Torii serves only on `embedding`.
