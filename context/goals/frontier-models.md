@@ -1,6 +1,6 @@
 # goal · frontier-models
 
-- **State:** building
+- **State:** brief ready
 - **Task:** secrets-manifest
 - **Branch:** secrets-manifest
 
@@ -127,65 +127,59 @@ task branch for the goal record only.
 
 ## Progress
 
-slices 0/6 committed · standards — · spec — · editor —
+slices 6/6 committed · standards ✓ · spec ✓ (round 2) · editor ✓
 
 ## Decisions
 
-- setup: Claude is excluded unless its Azure Marketplace billing is permitted on the
-  subscription, since Marketplace charges bypass the Azure credits.
-- foundry-account: kept the existing Foundry account, with no recreation and no project. It hosts
-  gpt-5.2 on `/openai/v1`, and quota belongs to the subscription, so a new account gains nothing.
-- foundry-account: `frontier` is gpt-5.2, the only frontier model with quota in the Free quota
-  tier. Swap to gpt-5.4 or later when quota appears, before gpt-5.2 retires on 2027-06-08.
-- foundry-account: rejected a Pay-As-You-Go subscription for frontier models, because the $50
-  Visual Studio credit can't pay for one.
+- plan: `fnox-locksmith` runs a secret's rotation command only once it is approved, the first time and
+  whenever it changes, since a shared manifest could otherwise run someone else's code.
+- plan: variable names come from the manifest or the command, and one is required when the manifest
+  has none.
+- plan: `fnox-locksmith` generates the new backup identity in the architect's terminal and writes it,
+  passphrase-encrypted, outside every repository. Its label in a manifest never gives its location.
+- secrets-manifest: the roadmap puts that identity "on today's key type", written before fnox 1.52.0.
+  secrets-rekey's plan asks whether it is X25519 or post-quantum.
+- secrets-manifest: rejected a ciphertext hash in the manifest, which would report drift on every pull.
 - plan: from secrets-adoption, `hosting key issue` writes through `fnox-locksmith`.
 - torii-frontier: `hosting key issue` overwrites the variable `--variable` names if the consumer's
   `fnox.toml` already holds it; only a rotate checks for it. A repository can now hold several keys,
   so an issue under a held name loses the first. secrets-adoption decides whether to refuse it.
-- plan: `fnox-locksmith` is a general tool in its own repository, with nothing in it about
-  marathon, ai-hosting, Torii, or a particular variable name. Rejected: a command in marathon's
-  binary; an inventory generated from the workspace, which misses secrets outside it; an upstream
-  fnox contribution, since fnox's only extension point is Lua storage-provider plugins.
-- plan: a manifest covers a set of age keys and the configs registered to them by path,
-  uncommitted in `~/.config/fnox/locksmith` unless another path is named. Each identity has a
-  holder label, never the backup's location. Existing keys are catalogued by hand.
-- plan: `fnox-locksmith` passes any fnox command through, then updates the manifest. Variable
-  names come from the manifest or the command, and one is required when the manifest has none.
-- plan: `fnox-locksmith` runs a secret's rotation command, approved the first time and whenever it
-  changes, since a shared manifest could otherwise run someone else's code. It records no
-  permissions: the service that accepts a key enforces them.
-- plan: `fnox-locksmith` is go-cli-sdk in a command module over a base module that doesn't import
-  it. Releases attach binaries, pinned through mise everywhere.
-- plan: its lint replaces `lint-secrets` and `secrets.sh`, and refuses an X25519 recipient where
-  fnox is pinned at 1.52.0 or later. fnox is held at 1.51.0 in the six repositories from
-  secrets-adoption until post-quantum-rekey.
-- plan: every registered config moves to post-quantum recipients together, once fnox 1.52.0 is
-  released. The Foundry key and every Torii key are then rotated once. The Foundry account's name
-  isn't a credential and stays.
-- plan: `fnox-locksmith` generates the new backup identity in the architect's terminal and writes
-  it, passphrase-encrypted, outside every repository. The old X25519 backup is destroyed after
-  rotation.
-- secrets-manifest: a config belongs to one manifest in the default directory and lists its own keys
-  by holder label. Secrets are recorded under their config, since a shared variable name doesn't mean
-  a shared value; secrets-rekey adds any link between entries that share one.
-- secrets-manifest: drift compares names and recipients, never values: a ciphertext hash would report
-  drift on every pull.
+- plan: the `fnox-locksmith` lint replaces every copy of `lint-secrets` and `secrets.sh`.
+- secrets-manifest: each repository pins the command in `mise.toml` as fnox-locksmith's README shows,
+  with `version_prefix = "cmd/fnox-locksmith/v"`: the bare `v` tags are the base module's, which has no
+  binaries.
 - secrets-manifest: pass-through needs fnox 1.51.0 or later. go-ai, docinfer, capstone-bunrei, and
   capstone-data-intelligence pin 1.50.0, so secrets-adoption moves them.
-- secrets-manifest: fnox 1.52.0, with post-quantum keys, was released on 2026-12-07, so
-  post-quantum-rekey no longer waits on it. secrets-adoption's plan asks whether the 1.51.0 hold is
-  still wanted.
+- secrets-manifest: the lint refuses a repository's X25519 recipients once its fnox pin is 1.52.0 or
+  later, or isn't exact. The six repositories have X25519 recipients, so each one's move to 1.52.0 and
+  its re-key go in one change.
+- secrets-manifest: fnox 1.52.0, with post-quantum keys, is released, so post-quantum-rekey no longer
+  waits on it. The plan holds fnox at 1.51.0 in the six repositories from secrets-adoption until
+  post-quantum-rekey; secrets-adoption's plan asks whether that hold is still wanted.
+- secrets-manifest: spike-go-harness, outside the six, also has a `fnox.toml` with X25519 recipients, a
+  `lint-secrets.sh`, and a Torii key, and already pins fnox 1.52.0. secrets-adoption's plan asks whether
+  it joins.
+- secrets-manifest: the lint refuses a setting or provider type fnox 1.52.0 doesn't read, so a
+  repository that needs a newer one waits for a `fnox-locksmith` release that knows it.
+- plan: every registered config moves to post-quantum recipients together. The Foundry key and every
+  Torii key are then rotated once, and the old X25519 backup is destroyed after that. The Foundry
+  account's name isn't a credential and stays.
 
 ## Pending edits
 
-- standards-lab · roadmap/experiment.harness.spike-go-harness.toml: handed to the spike-go-harness
-  session on 2026-12-07; drop this once its goal record holds it. `frontier` exists, so drop "once
-  that alias exists" from `requests` and "once it exists" from `compaction-measurement`. `requests`
-  issues the key with `hosting key issue`, which requires `--variable` and `--aliases`; list `agent`
-  and `frontier`. `frontier` serves Chat Completions and Responses, not Messages. ai-hosting has no
-  go-ai profile for it, and its `scripts/lint-go-ai-profiles.sh` refuses one, so the spike keeps any
-  it needs. `compaction` counts with `Tokenize`, which Torii serves only on `embedding`.
+- standards-lab · references.md, the fnox-locksmith entry: say it is released, with manifests,
+  pass-through, drift, and the lint, and mark re-keying and rotation planned until secrets-rekey ships.
+  Once secrets-adoption ships, replace "Its lint will replace the copies of `lint-secrets` and
+  `secrets.sh`", since no copy remains.
+- standards-lab · roadmap/frontier-models.toml, `post-quantum-rekey`: drop "Once fnox 1.52.0 is
+  released:", since it is.
+- standards-lab · roadmap/frontier-model-swap.toml: add the two rejected routes to another frontier
+  model. Claude is excluded unless its Azure Marketplace billing is permitted on the subscription,
+  since Marketplace charges bypass the Azure credits. A Pay-As-You-Go subscription is rejected, because
+  the $50 Visual Studio credit can't pay for one.
+- architecture · standards/go-elemental/README.md, the adjacent libraries: make "Four" "Five" and add
+  "[fnox-locksmith](https://github.com/standards-lab/fnox-locksmith): manifests and a lint for the age
+  keys behind fnox configs."
 - architecture · principles/development-secrets.md: age 1.4.0's `age-keygen` makes post-quantum keys
   by default, which fnox reads only from 1.52.0, and fnox refuses to mix the two kinds in one
   provider. Until post-quantum-rekey, a new key needs `age-keygen -pq=false`.
