@@ -92,7 +92,7 @@ the credentials on each `main` no longer work, and gb10-2 runs the task branch.
 
 ## Progress
 
-slices 6/6 committed · standards done · spec — · editor —
+slices 6/6 committed · standards done · spec done, no gaps · editor —
 - slice 3: the architect made the three keys. The laptop's and the backup's each decrypt all seven
   configs, and gb10-2's decrypts ai-hosting's.
 - slice 5: done, 2026-12-08 23:08Z to 23:25Z. The Foundry key is Azure's key2; Azure answers the old key1
