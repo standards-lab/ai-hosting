@@ -12,8 +12,6 @@
 set -euo pipefail
 cd "$MISE_PROJECT_ROOT"
 
-holds=$(MISE_LOG_LEVEL=error mise env --json | jq -r '.HOLDS // ""')
-
 held() {
   local line
   while IFS= read -r line; do
@@ -21,7 +19,7 @@ held() {
       echo "${line#"$1 $2: "}"
       return
     fi
-  done <<<"$holds"
+  done <<<"${HOLDS:-}"
 }
 
 stale=0
