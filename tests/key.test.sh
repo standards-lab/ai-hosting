@@ -26,7 +26,7 @@ root = true
 type = "age"
 
 [providers.age.recipients]
-laptop = "age1e264848005cx7h3cpzhlqcy0w5xq45gcmq7schraf7f53u5rlfqsjgpx0g"
+laptop = "age1pq1..."
 EOF
   write_stub fnox "cat >$(printf %q "$tmp/fnox-stdin")"
 }
