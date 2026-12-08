@@ -92,10 +92,12 @@ the credentials on each `main` no longer work, and gb10-2 runs the task branch.
 
 ## Progress
 
-slices 2/6 committed · standards — · spec — · editor —
-- slice 3: gb10-2's clone holds the branch, not yet checked out. The architect switches it, installs fnox
-  1.52.0, and makes the three keys, leaving the public halves in `~/pq-keys/` on the laptop and
-  `~/gb10-2.pub` on gb10-2.
+slices 4/6 committed · standards — · spec — · editor —
+- slice 3: the architect made the three keys. The laptop's and the backup's each decrypt all seven
+  configs, and gb10-2's decrypts ai-hosting's.
+- slice 5: not started; waits for the architect to agree a time. Azure's key1 is in use, so key2 is
+  regenerated first. gb10-2's clone is on the branch at slice 2.
+- slice 6: the principle is in progress. The gateway document waits for what the cutover shows.
 
 ## Decisions
 
