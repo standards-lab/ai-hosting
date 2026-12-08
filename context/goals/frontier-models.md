@@ -92,7 +92,11 @@ the credentials on each `main` no longer work, and gb10-2 runs the task branch.
 
 ## Progress
 
-slices 0/6 committed · standards — · spec — · editor —
+slices 1/6 committed · standards — · spec — · editor —
+- slice 2 is committed in every repository but capstone-data-intelligence, whose lint is in progress.
+- slice 3: gb10-2's clone holds the branch, not yet checked out. The architect switches it, installs fnox
+  1.52.0, and makes the three keys, leaving the public halves in `~/pq-keys/` on the laptop and
+  `~/gb10-2.pub` on gb10-2.
 
 ## Decisions
 
