@@ -1,112 +1,17 @@
 # goal · frontier-models
 
-- **State:** brief ready
-- **Task:** secrets-rekey
-- **Branch:** secrets-rekey
+- **State:** idle
+- **Task:** none
+- **Branch:** none
 
 ## Tasks
 
 1. [x] foundry-account
 2. [x] torii-frontier
 3. [x] secrets-manifest
-4. [ ] secrets-rekey
+4. [x] secrets-rekey
 5. [ ] secrets-adoption
 6. [ ] post-quantum-rekey
-
-## Task brief · secrets-rekey
-
-**Problem**
-
-fnox-locksmith catalogues the age keys behind a set of fnox configs, but can't replace a key across
-them, rotate a secret several configs share, or make the offline backup key. Doing it by hand, config
-by config, leaves the set half changed when a step fails.
-
-**Behaviors**
-
-Re-key
-
-1. `rekey <old>=<new>...` takes labels from one manifest. In every config that lists an old key, it
-   replaces that key and re-encrypts every age value. The new identity then decrypts each value, the
-   old one decrypts none, and the rest of the file is unchanged.
-2. It refuses before changing anything, naming the cause: an unknown label, an old key no config
-   uses, a config that already lists both keys of a pair, post-quantum keys mixed with others, a
-   config that depends on other files, a config another loaded manifest also holds, or drift.
-3. Every config is re-encrypted as a staged copy, and fnox on this machine must decrypt every copy
-   before any is swapped in. So this machine needs an identity for a recipient each config ends with,
-   as well as one that reads it now. The output names each new key and says to test it where it is
-   held.
-4. After an interruption, the same command finishes the job. A config that already lists the new keys
-   isn't drift, and is re-encrypted again rather than trusted.
-5. One manifest write ends the re-key: it records the new labels and deletes each old key no config
-   in that manifest lists. The command then prints the secrets the old keys could read, which still
-   need rotating, and names any other manifest in the directory that lists an old key.
-6. Run again after it finished, it exits 1, changes nothing, and says the old label isn't in the
-   manifest, that a finished re-key removes it, and that `drift` shows the current state.
-
-Backup
-
-7. `backup <label> <file>` makes a post-quantum identity with the installed age, which asks for the
-   passphrase on the terminal. It writes only the encrypted identity, readable by its owner alone,
-   and adds the public key to the manifest under the label, never the file's location.
-8. It refuses an existing file, a path inside a git repository, a label already in use, and a run with
-   no terminal. A failure leaves no partial file.
-
-Rotation
-
-9. A manifest can declare a labelled value with the command that issues it, and each secret that uses
-   the value names its label. `register`, `fnox`, and `rekey` keep both.
-10. `rotate <label>` runs the command and stores what it prints in every secret that names the label.
-    The value is never displayed, logged, passed as an argument, or written unencrypted.
-11. The command runs only once approved on the terminal, which shows the command, its scripts, and the
-    configs and secrets that receive the value. A change to any of them, or to a script's contents,
-    asks again. Unapproved with no terminal, it is refused. Approvals stay in the user's state
-    directory, never in a manifest.
-12. Before the command runs, every receiving config must match its manifest and accept a trial value
-    in a staged copy, and each receiving secret must be inline ciphertext under an age provider its
-    own config declares. A failed command, or output that is empty or not text, changes no config.
-13. Every config is staged with the new value before any is swapped in. If storing fails, the error
-    says to run `rotate` again and that an unused credential may remain at the issuer.
-
-All commands
-
-14. Every command that writes a manifest locks it, and `rekey` and `rotate` hold the lock throughout.
-    A command that finds it held waits briefly, then fails and says so. When fnox has already run, the
-    error says its change wasn't recorded.
-15. A config or manifest edited during a `rekey` or `rotate` is never knowingly overwritten: each file
-    is checked again just before it is replaced, and a change stops the run.
-16. `rekey` and `rotate` remove staged copies an interrupted run left and approvals that no longer
-    match. No command deletes a private key file or revokes a credential.
-
-**Test seams**
-- The built command with real fnox and age, in scratch home directories and on a pseudo-terminal.
-- The base module's exported packages, with a stand-in fnox for failures and interruptions.
-
-**Slices**
-1. The manifest lock, in `register` and `fnox`.
-2. `rekey` on scratch configs: staged copies, refusals, the swap, and the final manifest write.
-3. `rekey` interrupted at each step, then finished by a rerun, with leftovers removed.
-4. `backup`, then a re-key to the key it made.
-5. Labelled values in the manifest, and approval of their commands.
-6. `rotate` across several configs, with its failures and reruns.
-7. Documentation and changelogs for the release.
-
-**Out of scope**
-
-Adding or removing recipients; re-keying configs that depend on other files; revoking old credentials;
-rotating several values in one run; X25519 backups; any change to a real config or key.
-
-**Door**
-
-One-way: the two releases, with the commands and manifest fields they publish. fnox-locksmith 0.1.0
-refuses a manifest that declares a value. The rest is two-way.
-
-**Release**
-
-`v0.2.0`, then `cmd/fnox-locksmith/v0.2.0`
-
-## Progress
-
-slices 7/7 committed · standards ✓ · spec ✓ · editor ✓
 
 ## Decisions
 
