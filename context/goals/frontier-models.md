@@ -106,7 +106,7 @@ refuses a manifest that declares a value. The rest is two-way.
 
 ## Progress
 
-slices 5/7 committed · standards — · spec — · editor —
+slices 6/7 committed · standards — · spec — · editor —
 
 ## Decisions
 
