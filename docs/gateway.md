@@ -192,8 +192,10 @@ lowercase hex, which is how agentgateway hashes a presented key, over its exact 
 newline ([agentgateway.md][f-agentgateway], "Keys"). The render expands each entry from its class's
 template key, with the hash as `keyHash` and the consumer, class, and aliases in its metadata, which
 every per-key policy reads. The key itself lives only in the consumer repository's own age-encrypted
-`fnox.toml`, encrypted to that file's recipients, under a variable named when it is issued:
-`AI_GATEWAY_TOKEN` for every key the list holds.
+`fnox.toml`, encrypted to that file's recipients, under a variable named when it is issued. That
+variable is `AI_GATEWAY_TOKEN` for every key but two, whose repositories already hold another key
+under that name: `mikoshi-bunrei`'s is `BUNREI_GATEWAY_TOKEN` in capstone-mikoshi, and
+`capstone-data-intelligence-mikoshi`'s is `MIKOSHI_GATEWAY_TOKEN` in capstone-data-intelligence.
 
 ### Aliases
 
@@ -221,12 +223,13 @@ run on any host and commit nothing.
 
 1. **Issue.** `hosting key issue <consumer> <class> <repository> --variable <name> --aliases
    <alias>[,<alias>...]` validates the consumer's name, the class, the variable's name, the aliases,
-   the consumer's `fnox.toml` (exactly one age provider), and the key list, refusing a consumer the
-   list already holds and a variable the `fnox.toml` already holds, whose value the key would
-   overwrite: name another variable, or, if nothing uses the value, remove it first with `fnox
-   remove`. It generates the key, writes it with `fnox set`, by stdin, into `<repository>/fnox.toml`
-   as the variable, with a description, and only then writes the hash, class, and aliases into the
-   key list. Neither option has a default. No key is printed or put on a command line.
+   the consumer's `fnox.toml` (exactly one age provider), and the key list. It refuses a consumer the
+   list already holds. It also refuses a variable the `fnox.toml` already holds, since the new key
+   would overwrite its value: name another variable, or, if nothing uses the value, remove it first
+   with `fnox -c <repository>/fnox.toml remove <name>`. It then generates the key, writes it with
+   `fnox set`, by stdin, into `<repository>/fnox.toml` as the variable, with a description, and only
+   then writes the hash, class, and aliases into the key list. Neither option has a default. No key
+   is printed or put on a command line.
 2. **Rotate.** `hosting key issue <consumer> <class> <repository> --variable <name> --rotate`
    replaces a held key: a new key in the consumer's `fnox.toml`, and its hash and class in the
    consumer's entry, which keeps its aliases. The key list doesn't record the variable, so a rotate
@@ -235,7 +238,8 @@ run on any host and commit nothing.
    renders.
 3. **Revoke.** `hosting key revoke <consumer>` deletes the consumer's entry, its hash, from the key
    list. It leaves the consumer's `fnox.toml` as it is; the key there stops working once gb10-2
-   renders. Remove its variable before issuing the consumer a new key under the same name.
+   renders. Before issuing the consumer a new key under the same variable, remove that variable from
+   the `fnox.toml`.
 4. **List.** `hosting key list` prints each consumer the key list holds, with its class and
    aliases. To change a held key's aliases, edit its entry's `aliases`; the key stays the same.
 5. **Commit.** After an issue or a rotate, commit the consumer repository's `fnox.toml` there, and
@@ -249,8 +253,8 @@ go-ai and docinfer hold interactive keys, under which go-ai's live tier, plain a
 alias's profile, tools/infer's, and docinfer's pass through the gateway
 ([client-tiers](findings/gateway.md#client-tiers)). ai-hosting holds a bulk key, consumer
 `ai-hosting` in its own `fnox.toml`, for the bulk class's priority and bucket checks and for upgrade
-measures through the gateway. It is the one key that also lists `frontier`. Every other consumer
-gets its key from `hosting key issue` in the task that builds it.
+measures through the gateway. Only that key and spike-go-harness's, an interactive one, list
+`frontier`. Every other consumer gets its key from `hosting key issue` in the task that builds it.
 
 ## Limits and priority
 
@@ -740,7 +744,7 @@ The rendered config holds no secret, and neither does any file the render writes
   `/run/secrets/azure-foundry-key`. `hosting gateway up` reads it from ai-hosting's `fnox.toml` and
   writes it to `.state/gateway/azure-foundry-key`. Compose outside swarm ignores a secret's uid and
   mode, so the file is 0644, readable by the image's uid 65532, inside the 0700 `.state/gateway/`.
-  A new key needs a restart to take effect ([Replacing the Foundry key](#replacing-the-foundry-key)).
+  [Replacing the Foundry key](#replacing-the-foundry-key) includes a restart of Torii.
 - **The Foundry account name** reaches Torii through its environment, `${AZURE_FOUNDRY_ACCOUNT}`
   in each Azure provider's `hostOverride`, because `hostOverride` has no file form. `up` reads it
   from fnox and passes it to compose; with it unset, agentgateway refuses the config at start.
@@ -755,13 +759,15 @@ The rendered config holds no secret, and neither does any file the render writes
 
 ### Replacing the Foundry key
 
-The account has two keys, and regenerating one ends its old value, so the key not in use is
-regenerated first and the gateway moves to it before the other is.
+Regenerate the account's two keys one at a time, starting with the one Torii doesn't use.
+Regenerating a key ends its old value, so Torii moves to the first new key before the second is
+regenerated. `<account>` and `<group>` are those of [Capacity and cloud
+spend](#capacity-and-cloud-spend).
 
 1. **Find the key in use.** On the laptop, compare the hash of `AZURE_FOUNDRY_KEY` in ai-hosting's
-   `fnox.toml` with the hash of each of the account's keys, `key1` and `key2`, so neither is printed.
-   If neither matches, stop.
-2. **Regenerate the other, and store it.** Here `key2` is the one not in use:
+   `fnox.toml` with the hash of each of the account's keys, `key1` and `key2`, so that no key is
+   printed. If neither hash matches, stop.
+2. **Regenerate the other key, and store it.** In these commands, `key2` is the one not in use:
 
    ```sh
    az cognitiveservices account keys regenerate -n <account> -g <group> --key-name key2 -o none
@@ -776,13 +782,15 @@ regenerated first and the gateway moves to it before the other is.
    docker restart gateway-torii-1
    ```
 
-   `up` writes the new key's file but leaves a running Torii as it is, since nothing in its Compose
-   configuration changed. The file is replaced, not rewritten, and a running container's mount stays
-   on the file it started with, so Torii is restarted. Every alias stops until it is back.
-4. **Check it.** `frontier` answers, and a stopped row overflows.
-5. **Regenerate the key that was in use,** `key1` here, which ends the old value. Azure can accept it
-   for some seconds more. Once Azure answers it 401, check `frontier` and an overflow again: only now
-   do they prove that Torii holds the new key.
+   `up` writes the new key's file but doesn't restart a running Torii, since nothing in its Compose
+   configuration changed. The restart is there because `up` replaces the file instead of rewriting
+   it, and a running container's mount stays on the file it started with. Whether Torii would read
+   the new key without the restart is untested. Every alias stops until Torii is back.
+4. **Check the gateway.** Send `frontier` a request, then stop a row that overflows and check that
+   Azure answers its alias.
+5. **Regenerate the key that was in use,** `key1` here. Azure can accept its old value for some
+   seconds more. Once Azure answers the old value with 401, repeat step 4: only then do its checks
+   prove that Torii holds the new key.
 
 ## Telemetry
 

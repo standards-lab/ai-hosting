@@ -6,8 +6,8 @@ which holds the convention and every procedure. The [README](../README.md#secret
 secrets and recipients. What follows is ai-hosting's own.
 
 - `AZURE_FOUNDRY_KEY` is the Azure AI Foundry account's key and `AZURE_FOUNDRY_ACCOUNT` its resource
-  name; the [gateway](gateway.md)'s overflow and its `frontier` alias use both. The values came from
-  spike-model-gateway's `.state/azure`.
+  name; the [gateway](gateway.md)'s overflow and its `frontier` alias use both. [Replacing the
+  Foundry key](../docs/gateway.md#replacing-the-foundry-key) gives the steps for a new key.
 - `AI_GATEWAY_TOKEN` is ai-hosting's own gateway key, consumer `ai-hosting` in the bulk class,
   issued by `hosting key issue` for the bulk class's checks and upgrade measures
   ([gateway document](../docs/gateway.md#keys)).
@@ -18,8 +18,12 @@ secrets and recipients. What follows is ai-hosting's own.
   issued key into the consumer repository's own `fnox.toml`, under the variable its `--variable`
   names, and ai-hosting commits only its SHA-256, class, and aliases
   ([gateway document](../docs/gateway.md#keys)).
-- `scripts/lint-secrets.sh` is the principle's `lint-secrets`; go-ai and docinfer carry copies
-  that differ only in their `See` line.
+- `scripts/lint-secrets.sh` is the principle's `lint-secrets`. go-ai, docinfer, and
+  spike-go-harness carry copies that differ only in their `See` line. capstone-bunrei,
+  capstone-mikoshi, and capstone-data-intelligence carry the same rules in
+  `scripts/check/secrets.sh`. Rejected: one tool over fnox to lint, re-key, and rotate all seven
+  repositories, since fnox does the re-key itself, and three age keys in seven configs don't justify
+  a tool to maintain.
 - Azurite's well-known key, MinIO's admin/secret, Postgres's "app", go-web-service's
   `secrets.example.json`, and the gateway's Postgres credential, `agentgateway`, are published
   development credentials, which stay committed.
