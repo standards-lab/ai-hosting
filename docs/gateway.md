@@ -222,10 +222,11 @@ run on any host and commit nothing.
 1. **Issue.** `hosting key issue <consumer> <class> <repository> --variable <name> --aliases
    <alias>[,<alias>...]` validates the consumer's name, the class, the variable's name, the aliases,
    the consumer's `fnox.toml` (exactly one age provider), and the key list, refusing a consumer the
-   list already holds. It generates the key, writes it with `fnox set`, by stdin, into
-   `<repository>/fnox.toml` as the variable, with a description if the variable has none, and only
-   then writes the hash, class, and aliases into the key list. Neither option has a default. No key
-   is printed or put on a command line.
+   list already holds and a variable the `fnox.toml` already holds, whose value the key would
+   overwrite: name another variable, or, if nothing uses the value, remove it first with `fnox
+   remove`. It generates the key, writes it with `fnox set`, by stdin, into `<repository>/fnox.toml`
+   as the variable, with a description, and only then writes the hash, class, and aliases into the
+   key list. Neither option has a default. No key is printed or put on a command line.
 2. **Rotate.** `hosting key issue <consumer> <class> <repository> --variable <name> --rotate`
    replaces a held key: a new key in the consumer's `fnox.toml`, and its hash and class in the
    consumer's entry, which keeps its aliases. The key list doesn't record the variable, so a rotate
@@ -234,7 +235,7 @@ run on any host and commit nothing.
    renders.
 3. **Revoke.** `hosting key revoke <consumer>` deletes the consumer's entry, its hash, from the key
    list. It leaves the consumer's `fnox.toml` as it is; the key there stops working once gb10-2
-   renders.
+   renders. Remove its variable before issuing the consumer a new key under the same name.
 4. **List.** `hosting key list` prints each consumer the key list holds, with its class and
    aliases. To change a held key's aliases, edit its entry's `aliases`; the key stays the same.
 5. **Commit.** After an issue or a rotate, commit the consumer repository's `fnox.toml` there, and
