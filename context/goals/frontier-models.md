@@ -92,16 +92,16 @@ the credentials on each `main` no longer work, and gb10-2 runs the task branch.
 
 ## Progress
 
-slices 5/6 committed · standards — · spec — · editor —
+slices 6/6 committed · standards — · spec — · editor —
 - slice 3: the architect made the three keys. The laptop's and the backup's each decrypt all seven
   configs, and gb10-2's decrypts ai-hosting's.
 - slice 5: done, 2026-12-08 23:08Z to 23:25Z. The Foundry key is Azure's key2; Azure answers the old key1
   with 401, and Torii answers each of the nine old keys with 401. The five aliases answered, agent,
   vision, and audio each overflowed once, and `frontier` and vision's overflow passed again after key1
   was regenerated. gb10-2 runs the branch at `29b38fa`, fetched through `refs/incoming/`.
-- slice 5 found: `hosting gateway up` writes a new Foundry key but doesn't restart Torii, which took the key
-  up only after `docker restart gateway-torii-1`.
-- slice 6: the principle is committed. The gateway document is next.
+- slice 5 found: `hosting gateway up` replaces the Foundry key's file but doesn't restart Torii, so the
+  session ran `docker restart gateway-torii-1`. Whether Torii reads the new file without it wasn't tested.
+- slice 6: the principle and the gateway document.
 
 ## Decisions
 

@@ -740,6 +740,7 @@ The rendered config holds no secret, and neither does any file the render writes
   `/run/secrets/azure-foundry-key`. `hosting gateway up` reads it from ai-hosting's `fnox.toml` and
   writes it to `.state/gateway/azure-foundry-key`. Compose outside swarm ignores a secret's uid and
   mode, so the file is 0644, readable by the image's uid 65532, inside the 0700 `.state/gateway/`.
+  A new key needs a restart to take effect ([Replacing the Foundry key](#replacing-the-foundry-key)).
 - **The Foundry account name** reaches Torii through its environment, `${AZURE_FOUNDRY_ACCOUNT}`
   in each Azure provider's `hostOverride`, because `hostOverride` has no file form. `up` reads it
   from fnox and passes it to compose; with it unset, agentgateway refuses the config at start.
@@ -751,6 +752,37 @@ The rendered config holds no secret, and neither does any file the render writes
   metadata, no content. The [development-secrets
   principle](https://github.com/standards-lab/architecture/blob/main/principles/development-secrets.md)
   lets such a published credential stay committed.
+
+### Replacing the Foundry key
+
+The account has two keys, and regenerating one ends its old value, so the key not in use is
+regenerated first and the gateway moves to it before the other is.
+
+1. **Find the key in use.** On the laptop, compare the hash of `AZURE_FOUNDRY_KEY` in ai-hosting's
+   `fnox.toml` with the hash of each of the account's keys, `key1` and `key2`, so neither is printed.
+   If neither matches, stop.
+2. **Regenerate the other, and store it.** Here `key2` is the one not in use:
+
+   ```sh
+   az cognitiveservices account keys regenerate -n <account> -g <group> --key-name key2 -o none
+   az cognitiveservices account keys list -n <account> -g <group> --query key2 -o tsv | tr -d '\n' |
+     fnox -c ./fnox.toml set AZURE_FOUNDRY_KEY
+   ```
+
+3. **Apply it on gb10-2.** Commit `fnox.toml`, bring it to gb10-2's clone, and run there:
+
+   ```sh
+   hosting gateway up
+   docker restart gateway-torii-1
+   ```
+
+   `up` writes the new key's file but leaves a running Torii as it is, since nothing in its Compose
+   configuration changed. The file is replaced, not rewritten, and a running container's mount stays
+   on the file it started with, so Torii is restarted. Every alias stops until it is back.
+4. **Check it.** `frontier` answers, and a stopped row overflows.
+5. **Regenerate the key that was in use,** `key1` here, which ends the old value. Azure can accept it
+   for some seconds more. Once Azure answers it 401, check `frontier` and an overflow again: only now
+   do they prove that Torii holds the new key.
 
 ## Telemetry
 
