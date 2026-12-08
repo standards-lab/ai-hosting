@@ -9,21 +9,33 @@
 1. [x] foundry-account
 2. [x] torii-frontier
 3. [x] secrets-manifest
-4. [ ] secrets-rekey
+4. [x] secrets-rekey
 5. [ ] secrets-adoption
 6. [ ] post-quantum-rekey
 
 ## Decisions
 
-- plan: `fnox-locksmith` runs a secret's rotation command only once it is approved, the first time and
-  whenever it changes, since a shared manifest could otherwise run someone else's code.
 - plan: variable names come from the manifest or the command, and one is required when the manifest
   has none.
-- plan: `fnox-locksmith` generates the new backup identity in the architect's terminal and writes it,
-  passphrase-encrypted, outside every repository. Its label in a manifest never gives its location.
-- secrets-manifest: the roadmap puts that identity "on today's key type", written before fnox 1.52.0.
-  secrets-rekey's plan asks whether it is X25519 or post-quantum.
-- secrets-manifest: rejected a ciphertext hash in the manifest, which would report drift on every pull.
+- secrets-rekey: `rekey` and `rotate` need fnox 1.52.0 on `PATH`, which a repository that pins 1.51.0
+  doesn't put there.
+- secrets-rekey: `rekey` refuses to start if any config in the manifest has drifted, or if one it would
+  change has a second hard link or age ciphertext outside a secret's value, even in a comment.
+- secrets-rekey: `rekey` can't test keys held elsewhere, so post-quantum-rekey tests each device and
+  the backup before destroying an old identity.
+- secrets-rekey: a rotation command prints only the new value to stdout, with at most one trailing
+  newline, and leaves the configs and the manifest alone, since an edit stops `rotate`. `hosting key issue
+  --rotate` does neither, so secrets-adoption gives it such a mode, or keeps it separate, storing through
+  `fnox-locksmith fnox`.
+- secrets-rekey: `rotate` runs only on a machine that can read every config that receives the value. All
+  seven `fnox.toml` files, spike-go-harness's included, list the `laptop` key, so the laptop can.
+- secrets-rekey: an approval covers the receiving configs' public keys, so after post-quantum-rekey's
+  re-key, each rotation asks for approval again, on a terminal.
+- secrets-rekey: `rotate` never revokes. post-quantum-rekey revokes each old credential once its
+  consumers use the new one, and its Foundry rotation regenerates the Azure key not in use, since
+  regenerating a key stops its old value at once.
+- secrets-rekey: a manifest that declares a rotation needs fnox-locksmith 0.2.0, so secrets-adoption pins
+  0.2.0 or later.
 - plan: from secrets-adoption, `hosting key issue` writes through `fnox-locksmith`.
 - torii-frontier: `hosting key issue` overwrites the variable `--variable` names if the consumer's
   `fnox.toml` already holds it; only a rotate checks for it. A repository can now hold several keys,
@@ -52,18 +64,28 @@
 ## Pending edits
 
 - standards-lab · references.md, the fnox-locksmith entry: say it is released, with manifests,
-  pass-through, drift, and the lint, and mark re-keying and rotation planned until secrets-rekey ships.
+  pass-through, drift, the lint, re-keying, rotation, and the backup command.
   Once secrets-adoption ships, replace "Its lint will replace the copies of `lint-secrets` and
   `secrets.sh`", since no copy remains.
 - standards-lab · roadmap/frontier-models.toml, `post-quantum-rekey`: drop "Once fnox 1.52.0 is
   released:", since it is.
+- standards-lab · roadmap/frontier-models.toml, `secrets-rekey`: "on today's key type" becomes "with a
+  post-quantum key".
+- standards-lab · roadmap: create a backlog goal for adding and removing recipients across a
+  manifest's configs, and list it in `backlog`.
 - standards-lab · roadmap/frontier-model-swap.toml: add the two rejected routes to another frontier
   model. Claude is excluded unless its Azure Marketplace billing is permitted on the subscription,
   since Marketplace charges bypass the Azure credits. A Pay-As-You-Go subscription is rejected, because
   the $50 Visual Studio credit can't pay for one.
 - architecture · standards/go-elemental/README.md, the adjacent libraries: make "Four" "Five" and add
-  "[fnox-locksmith](https://github.com/standards-lab/fnox-locksmith): manifests and a lint for the age
-  keys behind fnox configs."
+  "[fnox-locksmith](https://github.com/standards-lab/fnox-locksmith): manifests, a lint, re-keying, and
+  rotation for the age keys and secrets in fnox configs."
 - architecture · principles/development-secrets.md: age 1.4.0's `age-keygen` makes post-quantum keys
   by default, which fnox reads only from 1.52.0, and fnox refuses to mix the two kinds in one
   provider. Until post-quantum-rekey, a new key needs `age-keygen -pq=false`.
+- architecture · principles/development-secrets.md, "Adding secrets to a repository": split
+  `fnox -c ./fnox.toml set EXAMPLE_TOKEN -d "..."` into two commands, as fnox-locksmith's README does.
+  On a terminal, fnox 1.52.0 records only the description and stores no value when `-d` is given. The
+  command without `-d` prompts for the value, and a second one with `-d` adds the description.
+- architecture · principles/development-secrets.md: once the devices are post-quantum, describe making
+  the backup with `fnox-locksmith backup` and replacing a key with `rekey`.
