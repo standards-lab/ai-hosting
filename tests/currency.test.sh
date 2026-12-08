@@ -51,6 +51,19 @@ test_a_held_pin_is_reported_with_its_reason_and_passes() {
   assert_equal stdout "$out" "mise.bench.toml: python 3.14.10 -> 3.15.2 held: $reason"
 }
 
+test_a_held_vllm_release_passes() {
+  fake_project
+  outdated_tools "python 3.14.10: $reason
+vLLM v0: its rows are unmeasured" mise.bench.toml python 3.14.10 3.15.2
+  echo VLLM_RELEASE=v0 >"$project/lib/vllm.env"
+  printf 'FROM owner/image:v0@sha256:d\nRUN pip install package==1\n' \
+    >"$project/images/audio/Dockerfile"
+  run_currency
+  assert_equal status "$status" 0
+  assert_equal stdout "$out" "mise.bench.toml: python 3.14.10 -> 3.15.2 held: $reason
+lib/vllm.env: vLLM v0 -> v1 held: its rows are unmeasured"
+}
+
 test_a_trailing_pin_beside_a_held_one_fails() {
   fake_project
   outdated_tools "python 3.14.10: $reason" mise.bench.toml python 3.14.10 3.15.2 \

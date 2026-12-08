@@ -17,10 +17,10 @@ Install it once, from the repository root:
 MISE_ENV=bench mise install
 ```
 
-The file's `HOLDS` list, in its `[env]`, gives the reason for every ai-hosting pin held behind its
-latest version, in the bench environment or not, one `<item> <pin>: <reason>` line for each hold.
-`mise run currency` reports a held pin as held, with its reason, and fails only on a pin that
-trails unheld; moving the pin ends its hold.
+The `HOLDS` list, in the `[env]` of [`mise.toml`](../mise.toml), gives the reason for every
+ai-hosting pin held behind its latest version, the bench environment's among them, one
+`<item> <pin>: <reason>` line for each hold. `mise run currency` reports a held pin as held, with
+its reason, and fails only on a pin that trails unheld; moving the pin ends its hold.
 
 ## The scenarios
 
