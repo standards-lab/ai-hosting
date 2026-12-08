@@ -1,8 +1,8 @@
 # goal · frontier-models
 
-- **State:** idle
-- **Task:** none
-- **Branch:** none
+- **State:** building
+- **Task:** post-quantum-rekey
+- **Branch:** post-quantum-rekey
 
 ## Tasks
 
@@ -89,6 +89,10 @@ One-way in three places. Regenerating each Azure key ends its old value at once,
 BUILD, before the session brief. Destroying the old identities and backup, after the merge, ends access
 to the old ciphertext. The re-key can be undone with git until then. Between the cutover and the merge,
 the credentials on each `main` no longer work, and gb10-2 runs the task branch.
+
+## Progress
+
+slices 0/6 committed · standards — · spec — · editor —
 
 ## Decisions
 
