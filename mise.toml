@@ -5,9 +5,7 @@ experimental = true
 task.run_auto_install = false
 
 [env]
-HOLDS = '''
-pipx:guidellm 0.8.1: 0.9.0 corrects percentiles and reuses connections, so its figures may not compare with the recorded findings until the rows are next measured
-'''
+HOLDS = ''
 
 [tools]
 "github:standards-lab/claude-plugins" = { version = "0.26.0", version_prefix = "marathon/v" }

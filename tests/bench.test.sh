@@ -7,8 +7,8 @@
 # scenario reading LibriSpeech from Hugging Face lists one prompt per clip row, for
 # bench/audio-windows.jq's windows against toy clips and the LibriSpeech dummy set's clip lengths,
 # and for bench/levels.jq's level names and the agent and vision figures and floors against the
-# result fixtures there: a rate sweep's, a stream sweep's, an agent stream sweep's, and a vision
-# stream sweep's.
+# result fixtures there: a rate sweep's, a stream sweep's, an agent stream sweep's, a vision
+# stream sweep's, and a stream sweep GuideLLM 0.9.0 ran against its mock server, trimmed.
 # shellcheck source=tests/lib.sh
 source "$(dirname "$0")/lib.sh"
 # shellcheck source=lib/profile.sh
@@ -215,6 +215,15 @@ level | ok/err/inc | TTFT med ms | ITL med ms | out tok/s | floor
 4 | 4/0/0 | 61235 | 49.13 | 5.61 | meets
 12 | 2/0/10 | 250000 | 100.50 | 0.90 | MISSES
 16 | 0/0/16 | - | - | 0.00 | MISSES"
+}
+
+test_levels_reads_a_guidellm_0_9_0_result() {
+  run jq -r --arg purpose agent -f "$repo/bench/levels.jq" "$fixtures/guidellm-0.9.0-result.json"
+  assert_equal status "$status" 0
+  assert_equal levels "$out" "## guidellm-0.9.0-result.json
+level | ok/err/inc | req/s | 2nd half req/s | TTFT med ms | ITL med ms | lat med s | lat p90 s | lat min s | lat<=10s | img/min | prompt tok/s | out tok/s | RTFx med | RTFx min | RTFx>=5 | dur s | floor
+2 | 32/0/2 | 8.000 | 1.000 | 52 | 10.12 | 0.25 | 0.25 | 0.24 | - | - | 857 | 160.00 | - | - | - | 4 | meets
+4 | 64/0/4 | 16.000 | 1.000 | 52 | 10.14 | 0.25 | 0.25 | 0.24 | - | - | 1704 | 320.00 | - | - | - | 4 | meets"
 }
 
 test_levels_refuses_an_unknown_purpose() {
