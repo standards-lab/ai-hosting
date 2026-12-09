@@ -3,8 +3,9 @@
 # every GitHub Actions pin that trails its latest release, the vLLM release in lib/vllm.env, each
 # image the suite builds (images/*/Dockerfile): its base image's tag and digest against the vLLM
 # release's, and its Python packages' pins against PyPI's latest, and each gateway service's image
-# (compose/*/Dockerfile): its FROM tag against the highest release tag crane lists with the same
-# `v` prefix and variant suffix, one line each. A pin the HOLDS list names, one
+# (compose/*/Dockerfile) and the gateway mock harness's (tests/gateway-mocks/Dockerfile): its FROM
+# tag against the highest release tag crane lists with the same `v` prefix and variant suffix, one
+# line each. A pin the HOLDS list names, one
 # `<item> <pin>: <reason>` line each in mise.toml's [env], is reported as held with its
 # reason. It exits non-zero when it reports any pin that isn't held. It reads the network and
 # writes nothing.
@@ -101,7 +102,7 @@ latest_release_tag() {
 
 report_outdated_service_images() {
   local dockerfile base image pin latest
-  for dockerfile in compose/*/Dockerfile; do
+  for dockerfile in compose/*/Dockerfile tests/gateway-mocks/Dockerfile; do
     [ -e "$dockerfile" ] || continue
     base=$(sed -n 's/^FROM  *\([^ ]*\).*/\1/p' "$dockerfile" | head -n 1)
     image=${base%:*}

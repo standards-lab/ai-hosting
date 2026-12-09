@@ -592,6 +592,18 @@ Before the agent row stood behind it, on a mock Azure, six requests in a row at 
 500, and 401 all got the mock's reply, and when Azure couldn't be reached the gateway answered 503,
 `connection timed out`, after 11 s ([gateway-frontier](findings/gateway.md#gateway-frontier)).
 
+**The offline proof of the routes** is `mise run gateway-mocks`
+([`scripts/gateway-mocks.sh`](../scripts/gateway-mocks.sh)). It runs the config as the render prints
+it on the pinned agentgateway image, against one mock for every row and one for Azure
+([`tests/gateway-mocks/`](../tests/gateway-mocks/Dockerfile)), and asserts agent's and `frontier`'s
+routes: agent's row first, and Azure after the row's two 503s; `frontier`'s fallback on no reply, a
+5xx, 429, 401, or 403, the failing request itself answered by the agent row and Azure evicted for
+the next; Azure's 400 passed on unchanged, the row getting nothing; the row's request as `model:
+agent` with its key class's priority and none of the rewrite; and each reply's side and overflow
+headers. It needs Docker, so it isn't part of the check; run it after an edit to either route's
+retry, health, groups, or headers. It checks two of the rewrite's fields, not the rest or the path
+list ([The frontier rewrite](#the-frontier-rewrite)).
+
 ## Capacity and cloud spend
 
 Cloud spend is governed in Azure, not by the gateway: each deployment's capacity is its rate

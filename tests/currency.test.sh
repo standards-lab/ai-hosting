@@ -126,6 +126,18 @@ test_a_held_service_image_passes() {
   assert_equal stdout "$out" "compose/postgres/Dockerfile: postgres 18.7-alpine -> 19.0-alpine held: $reason"
 }
 
+test_the_gateway_mock_image_behind_its_latest_tag_is_reported() {
+  fake_project
+  outdated_tools ""
+  mkdir -p "$project/tests/gateway-mocks"
+  printf 'FROM python:3.15.1-alpine\nCOPY mock.py /mock.py\n' \
+    >"$project/tests/gateway-mocks/Dockerfile"
+  printf '%s\n' 3.15.1-alpine 3.15.3-alpine 3.16.0a1-alpine 3.15.3 >"$tmp/tags/python"
+  run_currency
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" "tests/gateway-mocks/Dockerfile: python 3.15.1-alpine -> 3.15.3-alpine"
+}
+
 test_a_service_image_with_no_tag_of_its_form_fails() {
   fake_project
   outdated_tools ""

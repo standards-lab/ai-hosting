@@ -41,3 +41,8 @@ run = "scripts/install.sh"
 [tasks.uninstall]
 description = "Remove ~/.local/bin/hosting when it links into this clone, leaving anything else in place; writes only that removal"
 run = "scripts/uninstall.sh"
+
+[tasks.gateway-mocks]
+description = "Run Torii's rendered config on the pinned agentgateway image against mock rows and a mock Azure, and assert agent's and frontier's routes: each fallback, the retry, the row's request, and the side and overflow headers, one line an assertion, exiting nonzero if any fails; needs Docker, reads no fnox, binds only to 127.0.0.1, and writes .state/gateway-mocks/ and the mock's image"
+run = "scripts/gateway-mocks.sh"
+quiet = true
