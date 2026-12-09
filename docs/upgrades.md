@@ -80,17 +80,25 @@ as below, and a failure returns the row to the digest it ran before.
 
 The move runs from a branch whose only change is the pin, with the list of vLLM's own fields that
 `frontier` drops regenerated ([the frontier rewrite](gateway.md#the-frontier-rewrite)). Each
-host's clone checks the branch out, `hosting engine update` replaces its rows on the release's
-image, and the update is validated by:
+host's clone checks the branch out, `mise install` installs the tool versions the branch pins,
+`hosting engine update` replaces its rows on the release's image, and the update is validated, in
+this order, by:
 
-- **the smoke**, `hosting gateway smoke`, on gb10-2: the gateway's status, each alias's `/models`,
-  one minimal request per alias under the bulk key, those requests in the request log, and the
-  stats scrape ([the smoke](gateway.md#operating-the-stack-on-gb10-2));
 - **each row's short level**: about five minutes at the row's load target through the cell
   runner, [`bench/cell.sh`](../bench/cell.sh), which holds when the row stays up and serves the
   level with no failed request. From the laptop, on the branch, against each row restarted by the
   update: `MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell>`
-  ([bench/README.md](../bench/README.md#the-short-level)).
+  ([bench/README.md](../bench/README.md#the-short-level));
+- **the smoke**, `hosting gateway smoke`, on gb10-2: the gateway's status, each alias's `/models`,
+  one minimal request per alias under the bulk key, those requests in the request log, and the
+  stats scrape ([the smoke](gateway.md#operating-the-stack-on-gb10-2)).
+
+The levels run first, each row fresh from the update: the cell runner refuses a row whose prefix
+cache has been queried since its restart ([the cell runner](../bench/README.md#the-cell-runner)),
+and the smoke's requests query it. A level re-run after the smoke or another level restarts its
+row first, with `docker restart <container>` on the host. A level runs only from a client whose
+`tailscale ping` to the host answers direct, never over a relay
+([running a cell](../bench/README.md#running-a-cell)).
 
 The update is validated on stability, not performance: a release is kept for its security and
 compatibility as well as its speed, and a row's figures vary between releases. Each short level's
@@ -105,8 +113,8 @@ findings cell; a change it finds is a settings check for a measure (see "What tr
 or a gateway change of its own, and a removed option a row uses holds the pin, as above.
 
 ```sh
-cd ~/ai-hosting && git fetch && git switch <branch> && hosting engine update
-cd ~/ai-hosting && git switch main && hosting engine update
+cd ~/ai-hosting && git fetch && git switch <branch> && mise install && hosting engine update
+cd ~/ai-hosting && git switch main && mise install && hosting engine update
 ```
 
 A short level that holds prints the `hosting profile set` that moves the row's `validated_vllm` to
@@ -114,9 +122,10 @@ the pin, which the branch commits; its `measured_vllm` stays.
 
 When the smoke and every short level hold, the pull request merges, and each host's clone returns
 to the default branch on the new pin. A failure reverts the host to the previous pin, the second
-command, on every host that took the branch, and the pull request doesn't merge. The failure is
-a finding that names the row, the check, and its figures, and a watch entry on the regression,
-which then blocks the release.
+command, on every host that took the branch, and the pull request doesn't merge; since
+`hosting engine update` deletes the image it replaced, the revert pulls the previous pin's image
+again, about 8 minutes on a gb10. The failure is a finding that names the row, the check, and its
+figures, and a watch entry on the regression, which then blocks the release.
 
 Full re-measurement stays owed and never holds the move. Each row's `measured_vllm` keeps the
 release its measurements ran on, and each findings cell names the tool versions it ran on, so a
