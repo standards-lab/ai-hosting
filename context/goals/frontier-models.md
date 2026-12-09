@@ -129,7 +129,7 @@ restores the gateway's routes. No release is tagged.
 
 ## Progress
 
-slices 7/10 committed (1–7; slice 4 reworked as 045ed92) · slice 8 next · standards — · spec — · editor —
+slices 7/10 committed (1–7; slice 4 reworked as 045ed92) · slices 10/10 committed · standards — · spec — · editor —
 - editor notes, slice 1: docs/gateway.md "The frontier rewrite" → "at v0.35.0 against openai-python v3.66.0" (list unchanged); context/engines.md, context/README.md, findings Tools table still say v0.34.0.
 - editor notes, slice 2: bench/README.md names GuideLLM 0.8.1 (lines 11, 57 stale; 113, 184, 303 describe 0.8.1 behavior, check against 0.9.0).
 - editor notes, slice 3: docs/hosts/framework.md:37 and framework-2.md:38 still speak of "an engine move".
@@ -138,6 +138,14 @@ slices 7/10 committed (1–7; slice 4 reworked as 045ed92) · slice 8 next · st
 - slice 6 note: the frontier retry uses `codes: []` plus a CEL `condition` (v1.8.1 requires `codes`); the mocks (slice 7) and the live cell (slice 9) must show it retries on each status and on a failed connection. Slice 7: `mise run gateway-mocks` passes 105 assertions on v1.8.1; the retry fires on a dropped connection, 500, 502, 503, 429, 401 and 403; a 400 passes through.
 - editor notes, slice 7: context/gateway.md cites currency as reading only `compose/*/Dockerfile`; it now also reads `tests/gateway-mocks/Dockerfile`.
 - escalation, slice 4 (floor, vision figure): redirected. An update is validated by stability, not performance: a row holds when it serves its scenario at load target without errors; figures are recorded, never gated, until a longer history sets targets. Levels may run up to ~5–10 min where that gives better figures. Each update also reviews the release notes for implications for the rows' and gateway's configuration.
+
+- slice 8 (2026-12-09): gb10-1, framework, framework-2 updated to v0.35.0 and left on `route-preference`; gb10-2 updated, then reverted to `main`/v0.34.0 after vision's level failed 2 requests with WriteTimeout. The laptop's levels ran over a DERP relay, which bench/README.md forbids, so neither agent's hold nor vision's failure is valid; no `validated_vllm` set, no findings cell. Smoke passed 17/17 with all four rows on v0.35.0. Config review: nothing holds the pin. Gaps for docs/upgrades.md: `mise install` before the update; restart each row (or run levels before the smoke) since the smoke dirties the prefix cache.
+- escalation, slice 8: (1) gb10-2 back on the branch and v0.35.0 now; the session stays open until the architect is on the LAN to run the four short levels, the findings cell, and slice 10. (2) Continue now with the procedure fixes in docs/upgrades.md and slice 9.
+- slice 8 gaps fixed in docs/upgrades.md (7727d8b): `mise install` in the move and rollback, levels before the smoke, a direct path for levels, the rollback re-pulls the old image.
+- slice 9: gb10-2 back on the branch and v0.35.0; all four rows on v0.35.0. Live cell `gateway-route-preference`: frontier with Azure unreachable answered from the agent row (first request 11.6 s, the connect timeout, then 0.6 s); agent with its row stopped answered from Azure; smoke 17/17 after the deploy.
+- escalation, slice 8 (off the LAN): (b) run the short levels from inside the LAN through a throwaway GuideLLM 0.9.0 container on a host other than the row's, removed after; `bench/short.sh` gains that mode. Slice 10 runs over the relay (single requests).
+- slice 8 done (4cead09, 58247a5, 325a392, 75190dd): `--client <host>` runs a level from a throwaway container on another host; all four levels held from inside the LAN (agent 40/0, vision 107/0, audio 576/0, embedding 23,284/0); every row `validated_vllm = v0.35.0`; smoke 17/17 at 18:01:15Z; findings cell `vllm-v0.35.0`. Results now drop GuideLLM's `request_args` (request bodies).
+- slice 10 done (e053de2, d13aa6b): the audio image drops `MIOPEN_FIND_MODE=FAST`; the 10/30/60/120 s probe passed and the audio level held (575/0) on it; cell `audio-miopen-rocm-10.1`; the gfx1151 watch entry is marked adopted and kept (the register's rule would delete it).
 
 ## Decisions
 
