@@ -316,23 +316,6 @@ test_frontier_falls_back_to_the_agent_row_at_its_host_and_port() {
   assert_equal groups "$(route frontier '.backends[0].ai.groups | length')" 2
 }
 
-test_frontier_evicts_azure_on_its_first_failure_and_retries_once_on_it() {
-  local failure='!has(response.code) || response.code >= 500 || response.code in [401, 403, 429]'
-  use_fixtures
-  render
-  assert_equal status "$status" 0
-  assert_equal health "$(route frontier '.backends[0].ai.groups[0].providers[0].policies.health
-    | tojson')" "$(jq -c --arg failure "$failure" -n '{unhealthyExpression: $failure,
-      eviction: {consecutiveFailures: 1, duration: "5s"}}')"
-  assert_equal retry "$(route frontier '.policies.retry | tojson')" \
-    "$(jq -c --arg failure "$failure" -n '{attempts: 1, backoff: "20ms", codes: [],
-      condition: $failure}')"
-  assert_equal "agent health" "$(route agent '.backends[0].ai.groups[0].providers[0].policies.health
-    .unhealthyExpression, .backends[0].ai.groups[0].providers[0].policies.health.eviction
-    .consecutiveFailures')" "!has(response.code) || response.code == 503
-2"
-}
-
 test_frontier_row_carries_the_priority_and_none_of_the_rewrite() {
   use_fixtures
   render

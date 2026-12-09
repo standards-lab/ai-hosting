@@ -60,15 +60,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def control(self, raw):
-        global queue
         with lock:
             if self.command == "POST" and self.path == "/mock/replies":
-                queue = list(json.loads(raw)["statuses"])
+                queue[:] = json.loads(raw)["statuses"]
                 return self.send_json(200, {"queued": queue})
             if self.command == "GET" and self.path == "/mock/received":
                 return self.send_json(200, received)
             if self.command == "POST" and self.path == "/mock/reset":
-                queue = []
+                queue.clear()
                 received.clear()
                 return self.send_json(200, {})
         return self.send_json(404, {"error": "no such control path"})
