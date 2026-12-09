@@ -53,14 +53,14 @@ level per row.
 11. `hosting gateway smoke` runs the documented smoke on gb10-2: stack status, each alias's
     `/models`, one minimal request per alias under the bulk key, those requests in the request
     log, and the stats scrape in Mimir. It names each failure and exits nonzero on any.
-12. A short bench level per row, about two minutes at the row's load target, runs through the
-    cell runner. It reports whether the row holds its recorded figure at that level, within the
-    host's run noise, with the row's floor met. When it holds, the row's `measured_vllm` moves to
-    the running release.
+12. A short level per row, up to about 5 minutes at the row's load target (longer for vision),
+    runs through the cell runner. The row holds when it serves the level without failed requests
+    and stays up; its figures are recorded, never gated. When it holds, the row's `validated_vllm`
+    moves to the running release; `measured_vllm` keeps its last full measurement.
 13. A pin is never held for want of a measurement.
     - The upgrade convention moves the pin when currency reports a release. The update is
       validated by the smoke and each row's short level, and a failure reverts the host to the
-      previous pin.
+      previous pin. Each update reviews the release notes for the rows' and gateway's config.
     - The hosting-upgrades survey gives an engine release "take" unless its notes name a breaking
       change for a row or a watch entry blocks it.
     - Full re-measurement stays owed, listed by `hosting profile stale`, but never blocks.
@@ -98,7 +98,7 @@ level per row.
    from GuideLLM's mock server. Done when currency exits 0 and the check passes.
 3. **The upgrade rule.** The convention's verdict, engine pass and adoption record; the survey's
    "take"; the standards line; the bench's version noted where it is recorded.
-4. **The short bench level** per row, with the rule that moves `measured_vllm` (behavior 12).
+4. **The short level** per row (behavior 12).
 5. **`hosting gateway smoke`** (behavior 11).
 6. **frontier with a fallback row.** The render's acceptance of an alias with Azure first and a
    row behind; frontier's agent-row group, health, retry and priority; the side header, the
@@ -108,7 +108,7 @@ level per row.
 7. **The mock harness** (behavior 15).
 8. **The host step.** `hosting engine update` on gb10-1, gb10-2, framework and framework-2 from
    the task's branch, then the smoke and each row's short level. Each row that holds moves its
-   `measured_vllm`. A failure reverts that host to v0.34.0 and stops the task for the architect.
+   `validated_vllm`. A failure reverts that host to v0.34.0 and stops the task for the architect.
    Done with a findings cell.
 9. **The live route cell** on gb10-2, rendered from the task's branch against the upgraded agent
    row (behavior 16).
@@ -118,8 +118,7 @@ level per row.
 
 - A gateway-side route setting, a route verb, or a request header that chooses the side.
 - Changes to vision's, audio's or embedding's routes.
-- Full re-measurement of the rows on v0.35.0, which stays owed through `hosting profile stale`.
-- Running the mock harness inside `mise run check`.
+- Full re-measurement on v0.35.0, owed through `hosting profile stale`.
 - Load cells for the fallback.
 - A newer frontier model.
 
@@ -130,7 +129,15 @@ restores the gateway's routes. No release is tagged.
 
 ## Progress
 
-slices 0/10 committed · standards — · spec — · editor —
+slices 7/10 committed (1–7; slice 4 reworked as 045ed92) · slice 8 next · standards — · spec — · editor —
+- editor notes, slice 1: docs/gateway.md "The frontier rewrite" → "at v0.35.0 against openai-python v3.66.0" (list unchanged); context/engines.md, context/README.md, findings Tools table still say v0.34.0.
+- editor notes, slice 2: bench/README.md names GuideLLM 0.8.1 (lines 11, 57 stale; 113, 184, 303 describe 0.8.1 behavior, check against 0.9.0).
+- editor notes, slice 3: docs/hosts/framework.md:37 and framework-2.md:38 still speak of "an engine move".
+- escalation, slice 3: behavior 12 (short level moves `measured_vllm`) vs behavior 13 (full re-measurement owed via `profile stale`) — answered (b): a new per-row `validated_vllm` records the release the short level passed on; `measured_vllm` keeps the last full measurement; `profile stale` keeps listing rows whose full measurement trails the pin.
+- slice 5 note: the smoke picks `max_tokens` 16 for "an alias with no row" (frontier); slice 6 gives frontier a row and must keep 16 for an Azure-first alias. The request log is queried once, with no poll; slice 8 shows whether that holds live.
+- slice 6 note: the frontier retry uses `codes: []` plus a CEL `condition` (v1.8.1 requires `codes`); the mocks (slice 7) and the live cell (slice 9) must show it retries on each status and on a failed connection. Slice 7: `mise run gateway-mocks` passes 105 assertions on v1.8.1; the retry fires on a dropped connection, 500, 502, 503, 429, 401 and 403; a 400 passes through.
+- editor notes, slice 7: context/gateway.md cites currency as reading only `compose/*/Dockerfile`; it now also reads `tests/gateway-mocks/Dockerfile`.
+- escalation, slice 4 (floor, vision figure): redirected. An update is validated by stability, not performance: a row holds when it serves its scenario at load target without errors; figures are recorded, never gated, until a longer history sets targets. Levels may run up to ~5–10 min where that gives better figures. Each update also reviews the release notes for implications for the rows' and gateway's configuration.
 
 ## Decisions
 
@@ -155,6 +162,12 @@ slices 0/10 committed · standards — · spec — · editor —
   records the release its measurements ran on. A vLLM update is validated by `hosting gateway
   smoke` and one short bench level per row, and full re-measurement stays owed through
   `hosting profile stale` without blocking.
+- route-preference: an update is validated by stability, not performance. A row's short level holds
+  when it serves at load target without failed requests; its figures are recorded, never gated,
+  until a longer history sets targets.
+- route-preference: a row's short level, when it holds, moves its `validated_vllm`;
+  `measured_vllm` keeps the last full measurement, and `hosting profile stale` lists the rows whose
+  full measurement trails the pin.
 - route-preference: the fallback's proof is an on-demand mock harness outside the check, plus
   live findings cells. Rejected: running agentgateway inside `mise run check`.
 
