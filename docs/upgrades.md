@@ -36,10 +36,11 @@ the host or in a committed document. It runs:
 
 A survey reads the host's probe (pending updates, failed units, the system's other debt, and the
 running rows), `mise run currency` (the vLLM release, image tags, and digests), `mise run watch`
-(each entry's upstream), each row's flags against vLLM's release notes since the row's
-`measured_vllm`, model candidates for each alias the host serves, gated by the policy, and the
-state of model security: NIST CAISSI's and UK AISI's publications, and the methods and standards
-for detecting a backdoor or covert behavior in a model. It reads every source fresh: no research
+(each entry's upstream), each row's flags, and on the gateway's host the gateway's config,
+against vLLM's release notes since the row's `measured_vllm`, as the configuration review in "The
+pin moves" reads them, model candidates for each alias the host serves, gated by the policy, and
+the state of model security: NIST CAISSI's and UK AISI's publications, and the methods and
+standards for detecting a backdoor or covert behavior in a model. It reads every source fresh: no research
 cache is kept. It gives each item one verdict:
 
 - **verify**: only the host can settle it, so a measure takes it;
@@ -85,12 +86,23 @@ image, and the update is validated by:
 - **the smoke**, `hosting gateway smoke`, on gb10-2: the gateway's status, each alias's `/models`,
   one minimal request per alias under the bulk key, those requests in the request log, and the
   stats scrape ([the smoke](gateway.md#operating-the-stack-on-gb10-2));
-- **each row's short level**: about two minutes at the row's load target through the cell runner,
-  [`bench/cell.sh`](../bench/cell.sh), which holds when the row reaches its recorded figure at
-  that level, within the host's run noise, with the row's floor met. From the laptop, on the
-  branch, against each row restarted by the update:
-  `MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell>`
+- **each row's short level**: about five minutes at the row's load target through the cell
+  runner, [`bench/cell.sh`](../bench/cell.sh), which holds when the row stays up and serves the
+  level with no failed request. From the laptop, on the branch, against each row restarted by the
+  update: `MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell>`
   ([bench/README.md](../bench/README.md#the-short-level)).
+
+The update is validated on stability, not performance: a release is kept for its security and
+compatibility as well as its speed, and a row's figures vary between releases. Each short level's
+figures go into the update's findings cell, recorded and never gated, until a longer history of
+them across releases sets targets.
+
+Each update also reviews vLLM's notes for every release past the old pin for what they mean for
+our configuration: each row's flags in its class profile and the gateway's config
+([gateway.md](gateway.md)), read for an option removed or deprecated, a default changed under a
+setting that rests on it, and a new option worth adopting. The review is recorded in the update's
+findings cell; a change it finds is a settings check for a measure (see "What triggers a measure")
+or a gateway change of its own, and a removed option a row uses holds the pin, as above.
 
 ```sh
 cd ~/ai-hosting && git fetch && git switch <branch> && hosting engine update

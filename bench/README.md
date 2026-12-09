@@ -451,49 +451,37 @@ cell, from a clone on the branch the hosts run:
 MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell> [--output <dir>]
 ```
 
-The short level is one level of the row's scenario at its load target, about two minutes, run
-through the cell runner. [`short.toml`](short.toml) gives each alias's scenario, the rows a level
-of a JSON scenario takes, a duration where the scenario's is longer, and the findings cell its
-level is read against: the cell the row's load target cites in its class profile, the column of
-that cell's table that holds the figure, and the matching `levels.jq` column. The level is the
-load target's count, the sessions, streams, or requests of a concurrent scenario and the requests a
-second of a constant one, read from the row's `load.target`; the recorded figure is the cell's
-table row of that level, or the row `short.toml` names.
+The short level is one level of the row's scenario at its load target, run through the cell
+runner. [`short.toml`](short.toml) gives each alias's scenario, the `levels.jq` purpose that reads
+it, its duration, and the rows a level of a JSON scenario takes. The level is the load target's
+count, the sessions, streams, or requests of a concurrent scenario and the requests a second of a
+constant one, read from the row's `load.target`.
 
-| Alias | Scenario | Figure |
-| --- | --- | --- |
-| agent | `agent-sessions.yaml`, its 110 s level | ITL median, [agent-sessions](../docs/findings/agent.md#agent-sessions) |
-| vision | `vision-dense.yaml` for 120 s, where its cell ran 10 min | ITL median, [dense-1120-high](../docs/findings/vision.md#dense-1120-high) |
-| audio | `audio-real-30s.yaml`, its 90 s level | second-half rate, [audio-real-30s](../docs/findings/audio.md#audio-real-30s) |
-| embedding | `embedding-target.yaml` for 120 s | requests a second, [e5-target](../docs/findings/embedding.md#e5-target) |
+Each level runs about five minutes, long enough to read a figure on. Vision's runs 570 s: at its
+load target a dense page's latency median is 136 s
+([dense-1120-high](../docs/findings/vision.md#dense-1120-high)), so each stream finishes about four
+pages, within ten minutes. A JSON scenario's rows outnumber the requests its level
+sends, so the level never runs out of input.
 
-Vision reads its ITL median rather than its images a minute: at its load target a page takes over
-two minutes, so a two-minute level finishes too few pages to read a rate on, while the decode rate
-holds from the start.
+The row holds when it stays up and serves the level: its `/health` answers before and after the
+level, the level has a successful request, and no request failed, GuideLLM's errored count being
+0. The requests in flight when the level's duration ends, GuideLLM's incomplete count, are cut by
+the duration, not failed. A release is kept for more than its performance, so the level's figures
+are recorded and never judged: it prints the level's row of the `levels.jq` table, its floor
+verdict among them, and the requests successful, failed, and in flight, for the update's findings
+cell. A target the figures must meet waits for a longer history of them across releases.
 
-The row holds when both hold:
-
-- **the figure**: the level's figure is within the host's run noise of the recorded one, or better,
-  the spread taken as the descriptor takes it, (highest − lowest) / lowest. The run noise is the
-  widest percentage in the **Within-session** item of the host's descriptor,
-  `docs/hosts/<host>.md`;
-- **the floor**: the level's `levels.jq` floor verdict meets wherever the recorded level's met.
-  The agent and embedding cells meet their floors; audio's real windows miss theirs at the load
-  target, and vision's dense pages record none, so neither judges a floor, as their findings give
-  it.
-
-It prints the level's figure beside the recorded one, the gap, the run noise, and both floor
-verdicts. When the row holds it prints the command that moves the row's `validated_vllm` to the
-vLLM pin in `lib/vllm.env`, `HOSTING_CLASS=<class> hosting profile set <alias>
-validated_vllm=<release>`, run in the clone that commits it, and exits 0; otherwise it exits 1 and
-moves nothing. The row's `measured_vllm` stays the release of its last full measurement.
+When the row holds it prints the command that moves the row's `validated_vllm` to the vLLM pin in
+`lib/vllm.env`, `HOSTING_CLASS=<class> hosting profile set <alias> validated_vllm=<release>`, run
+in the clone that commits it, and exits 0; otherwise it names the failed requests or the
+unanswered `/health`, exits 1, and moves nothing. A row down before the level runs no level. The
+row's `measured_vllm` stays the release of its last full measurement.
 
 Before the level runs, it exits 2 on a missing or malformed argument, an alias `short.toml` gives
-no short level, a class profile that fails validation, a cell the row's load target doesn't cite,
-a load target that gives no level, a recorded figure its cell's table doesn't hold, a host whose
-descriptor is missing, serves another alias, or gives no within-session run noise, and a pin
-`lib/vllm.env` doesn't give; the cell runner then refuses what it refuses. Its tests are
-[`tests/short.test.sh`](../tests/short.test.sh).
+no short level or no duration, a class profile that fails validation, a load target that gives no
+level, a host whose descriptor is missing or serves another alias, and a pin `lib/vllm.env` doesn't
+give; the cell runner then refuses what it refuses, and a level GuideLLM fails exits with the cell
+runner's status. Its tests are [`tests/short.test.sh`](../tests/short.test.sh).
 
 ## The vision probe
 

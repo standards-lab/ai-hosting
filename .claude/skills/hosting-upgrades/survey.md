@@ -34,8 +34,8 @@ model are never take: each is
 [what a measure takes](../../../docs/upgrades.md#what-triggers-a-measure). An engine release and a
 republished image digest are take unless [the pin's rule](../../../docs/upgrades.md#the-pin-moves)
 holds them, and never wait on a measurement. A take names its rollback; one with none is hold. An
-engine release's or image digest's take also names its validation: `hosting gateway smoke` and
-each row's short level through `bench/short.sh`.
+engine release's or image digest's take also names its validation: `hosting gateway smoke`, each
+row's short level through `bench/short.sh`, and the configuration review item 4 reads.
 
 1. **The host's debt**, from the probe: each pending package and firmware update, with the
    distribution's notes for it ([sources.md](sources.md#distribution-packages)), grouped by
@@ -84,12 +84,13 @@ each row's short level through `bench/short.sh`.
    both digests, the running one as its rollback: `hosting engine update` pulls the new image,
    validated as the engine's take is. A watch entry that blocks the new image makes it hold.
 4. **The rows' settings.** For each row the host serves, read every release after the row's
-   `measured_vllm` through the latest for each flag in its profile row, and for the defaults its
-   other settings rest on: a flag renamed, deprecated, or re-defaulted, or a new option for the
-   row's model. Run `bin/hosting profile stale`: a listed row is due re-measurement on the pin,
-   which is verify ([the convention](../../../docs/upgrades.md#what-triggers-a-measure)) and
-   never holds the engine. A
-   finding a row's reason leaves owed, or a value a watch entry's parity frees, is verify too.
+   `measured_vllm` through the latest as
+   [the configuration review](../../../docs/upgrades.md#the-pin-moves) reads them, for the row's
+   flags and, on the gateway's host, the gateway's config. Run `bin/hosting profile stale`: a
+   listed row is due re-measurement on the pin, which is verify
+   ([the convention](../../../docs/upgrades.md#what-triggers-a-measure)) and never holds the
+   engine. A finding a row's reason leaves owed, or a value a watch entry's parity frees, is verify
+   too.
 5. **The watch.** From `mise run watch`: each entry the descriptor names, or that bears on the
    row's engine, model, or image, with its upstream beside its recorded value. An entry that reads
    as recorded is skip. One that differs is a proposal to update the register, and its action,
