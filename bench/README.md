@@ -394,7 +394,7 @@ environment:
 ```sh
 MISE_ENV=bench mise exec -- bench/cell.sh --host <host> --alias <alias> --scenario <file> \
   --cell <cell> [--output <dir>] [--seconds <n>] [--requests <n>] \
-  [--gateway <host> [--row-down]] <level>[:<rows>]...
+  [--gateway <host> [--row-down]] [--client <host>] <level>[:<rows>]...
 ```
 
 The host goes by its short name, and the alias names the row in the class profiles, which give
@@ -426,6 +426,9 @@ fnox exec -- env MISE_ENV=bench mise exec -- bench/cell.sh --host gb10-2 --alias
 `--row-down` runs a cell with the row stopped, for an [overflow cell](../docs/findings/gateway.md):
 it needs `--gateway`, refuses a row whose `/metrics` answers, and so reads no cache counter.
 
+`--client <host>` runs each level from a throwaway container on that host instead of the laptop
+([from another host](#from-another-host)).
+
 A cell starts on a row restarted since its last cell, since a restart empties the row's caches.
 Before the first level, the runner reads the row's `/metrics` and refuses to start unless
 `vllm:mm_cache_queries_total` and `vllm:prefix_cache_queries_total`, each summed over its series,
@@ -448,7 +451,8 @@ runs from the repository root in the bench environment, against a row restarted 
 cell, from a clone on the branch the hosts run:
 
 ```sh
-MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell> [--output <dir>]
+MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell> [--output <dir>] \
+  [--client <host>]
 ```
 
 The short level is one level of the row's scenario at its load target, run through the cell
@@ -482,6 +486,37 @@ no short level or no duration, a class profile that fails validation, a load tar
 level, a host whose descriptor is missing or serves another alias, and a pin `lib/vllm.env` doesn't
 give; the cell runner then refuses what it refuses, and a level GuideLLM fails exits with the cell
 runner's status. Its tests are [`tests/short.test.sh`](../tests/short.test.sh).
+
+#### From another host
+
+A level runs over a direct path ([running a cell](#running-a-cell)). Off the hosts' LAN, where the
+laptop reaches them through a relay, `--client <host>` runs the level from another host instead,
+one that doesn't serve the row: `framework-2` for gb10-1's, gb10-2's, and framework's rows, and
+`framework` for framework-2's:
+
+```sh
+MISE_ENV=bench mise exec -- bench/short.sh --host gb10-1 --alias agent --cell <cell> \
+  --client framework-2
+```
+
+The cell runner takes the option, and runs every level of a cell the same way. Over ssh, it starts
+one container on the client from the stock Python image [`client.env`](client.env) pins, which
+`mise run currency` reads, and installs in it the GuideLLM release and extras `mise.bench.toml`
+pins, with FFmpeg for the audio extra and PyTorch's CPU build, since GuideLLM computes nothing on a
+GPU. The container takes the host's network, so it reaches the row as the host does. Each level
+copies the scenario and its rows to a temporary directory on the client, with the files the rows
+name, such as docinfer's pages and windows, their paths moved under the container's `/bench`, runs
+GuideLLM there against the row, and copies its result JSON back to `<dir>/<cell>-<level>.json`,
+where `levels.jq` reads it as a local run's. The copies cross the relay, which slows them and
+measures nothing. When the cell ends, failed or not, it removes the container, the directory, and
+the image if the cell pulled it, so the client keeps nothing; it prints each command that changes
+the client before running it.
+
+Before the client's first change, the runner also exits 2 on a client that is the row's host, a
+client with `--gateway`, a file the levels' rows name that is missing, a client that doesn't answer
+over ssh with a Docker it can use, a client whose `tailscale ping` to the row's host doesn't answer
+direct, and a pin `client.env` or `mise.bench.toml` doesn't give. Its tests are in
+[`tests/cell.test.sh`](../tests/cell.test.sh).
 
 ## The vision probe
 

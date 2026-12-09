@@ -9,11 +9,15 @@
 # it refuses a row whose /metrics reads vllm:mm_cache_queries_total or
 # vllm:prefix_cache_queries_total above 0: restart the row first. --gateway sends the load through
 # the gateway on that host instead, with the key in AI_GATEWAY_TOKEN, and --row-down runs it with
-# the row stopped, refusing a row whose /metrics answers. It exits 2 on a refusal, and stops at the
-# first level GuideLLM fails.
+# the row stopped, refusing a row whose /metrics answers. --client runs each level from a throwaway
+# container of the pinned GuideLLM on that host instead, over its direct path to the row, copying
+# each level's inputs there and its result JSON back, and removing the container, the inputs, and
+# an image it pulled when it ends. It exits 2 on a refusal, and stops at the first level GuideLLM
+# fails.
 #
 #   bench/cell.sh --host <host> --alias <alias> --scenario <file> --cell <cell> [--output <dir>]
-#     [--seconds <n>] [--requests <n>] [--gateway <host> [--row-down]] <level>[:<rows>]...
+#     [--seconds <n>] [--requests <n>] [--gateway <host> [--row-down]] [--client <host>]
+#     <level>[:<rows>]...
 #
 # See bench/README.md.
 set -uo pipefail
@@ -23,7 +27,7 @@ source "$root/lib/profile.sh"
 
 usage() {
   echo "cell: $1" >&2
-  echo "usage: bench/cell.sh --host <host> --alias <alias> --scenario <file> --cell <cell> [--output <dir>] [--seconds <n>] [--requests <n>] [--gateway <host> [--row-down]] <level>[:<rows>]..." >&2
+  echo "usage: bench/cell.sh --host <host> --alias <alias> --scenario <file> --cell <cell> [--output <dir>] [--seconds <n>] [--requests <n>] [--gateway <host> [--row-down]] [--client <host>] <level>[:<rows>]..." >&2
   exit 2
 }
 
@@ -38,7 +42,7 @@ row_down=0
 levels=()
 while (($#)); do
   case $1 in
-    --host | --alias | --scenario | --cell | --output | --seconds | --requests | --gateway)
+    --host | --alias | --scenario | --cell | --output | --seconds | --requests | --gateway | --client)
       (($# >= 2)) || usage "$1 needs a value"
       case $1 in
         --host) host=$2 ;;
@@ -49,6 +53,7 @@ while (($#)); do
         --seconds) seconds=$2 ;;
         --requests) requests=$2 ;;
         --gateway) gateway=$2 ;;
+        --client) client=$2 ;;
       esac
       shift 2
       ;;
@@ -76,6 +81,11 @@ done
 [[ ! -v gateway || $gateway =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] ||
   usage "--gateway $gateway is not a short host name"
 ((!row_down)) || [[ -v gateway ]] || usage "--row-down needs --gateway"
+if [[ -v client ]]; then
+  [[ $client =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || usage "--client $client is not a short host name"
+  [[ $client != "$host" ]] || usage "--client $client is the row's host; a level runs from another"
+  [[ ! -v gateway ]] || usage "--client doesn't take --gateway"
+fi
 if [[ -v gateway && -z ${AI_GATEWAY_TOKEN:-} ]]; then
   usage "--gateway needs the key in AI_GATEWAY_TOKEN"
 fi
@@ -151,8 +161,64 @@ for n in "${values[@]}"; do
   [[ ! -e $output/$cell-$n.json ]] || refuse "$output/$cell-$n.json exists"
 done
 
-command -v guidellm >/dev/null ||
-  refuse "guidellm is not on PATH; run in the bench environment, MISE_ENV=bench mise exec --"
+# The rows' values that name a file, an absolute path, which a level run from the client takes there.
+media='.[] | strings | select(startswith("/"))'
+
+# Prints the words given as one command line for the client's shell, single-quoting a word that
+# holds anything but letters, digits, and _./:=,@+%-.
+quoted() {
+  local word words=()
+  for word; do
+    if [[ $word =~ ^[A-Za-z0-9_./:=,@+%-]+$ ]]; then
+      words+=("$word")
+    else
+      words+=("'${word//\'/\'\\\'\'}'")
+    fi
+  done
+  echo "${words[*]}"
+}
+
+# Runs the command given on the client.
+on_client() {
+  ssh -o BatchMode=yes -o ServerAliveInterval=30 "$client" "$(quoted "$@")"
+}
+
+# Prints the command given, then runs it on the client.
+change_client() {
+  echo "on $client: $(quoted "$@")"
+  on_client "$@"
+}
+
+# Prints the command given, then runs it on the client, discarding what it prints.
+change_client_quietly() {
+  change_client "$@" | grep '^on '
+  return "${PIPESTATUS[0]}"
+}
+
+if [[ -v client ]]; then
+  image=$(
+    # shellcheck source=bench/client.env
+    source "$root/bench/client.env" && echo "${BENCH_CLIENT_IMAGE:-}"
+  )
+  [[ $image =~ ^[a-z0-9./-]+:[A-Za-z0-9._-]+$ ]] || refuse "bench/client.env gives no image"
+  package=$(hosting_yq -p toml -o json '.tools["pipx:guidellm"]' "$root/mise.bench.toml" |
+    jq -r 'if type == "object" then "guidellm[\(.extras // [] | join(","))]==\(.version)"
+      else "guidellm==\(.)" end') && [[ $package =~ ==[0-9]+(\.[0-9]+)+$ ]] ||
+    refuse "mise.bench.toml pins no GuideLLM release"
+  if [[ -n $source_file ]]; then
+    while IFS= read -r file; do
+      [[ -f $file ]] || refuse "the levels' rows name $file, which is not a file"
+    done < <(head -n "$needed" "$source_file" | jq -r "$media")
+  fi
+  user=$(on_client sh -c 'docker version --format "{{.Server.Version}}" >/dev/null && echo "$(id -u):$(id -g)"') &&
+    [[ $user =~ ^[0-9]+:[0-9]+$ ]] || refuse "$client doesn't answer over ssh with a Docker it can use"
+  ping=$(on_client tailscale ping --c 1 --timeout 5s "$host" 2>&1)
+  [[ $ping == *"pong from"* && $ping != *"via DERP"* ]] ||
+    refuse "$client's tailscale ping to $host doesn't answer direct; a level runs over a direct path"
+else
+  command -v guidellm >/dev/null ||
+    refuse "guidellm is not on PATH; run in the bench environment, MISE_ENV=bench mise exec --"
+fi
 
 row=http://$host:$port
 if ((row_down)); then
@@ -194,13 +260,58 @@ if [[ -v seconds || -v requests ]]; then
 fi
 
 mkdir -p "$output" || exit
+here=$output
+scenario_path=$scenario
+if [[ -v client ]]; then
+  pulled=0
+  on_client docker image inspect "$image" >/dev/null 2>&1 || pulled=1
+  echo "on $client: mktemp -d -t hosting-bench.XXXXXX"
+  remote=$(on_client mktemp -d -t hosting-bench.XXXXXX) && [[ $remote == /* ]] || exit
+  container=hosting-bench-$cell-$$
+  started=0
+  # Removes the container, the inputs, and an image the level pulled from the client.
+  leave_client() {
+    if ((started)); then
+      change_client_quietly docker rm --force "$container"
+    fi
+    change_client rm -rf "$remote"
+    if ((pulled)); then
+      change_client_quietly docker image rm "$image"
+    fi
+  }
+  trap leave_client EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  here=/bench
+  scenario_path=$here/scenario.yaml
+  on_client tee "$remote/scenario.yaml" <"$scenario" >/dev/null || exit
+  started=1
+  change_client_quietly docker run --detach --name "$container" --network host \
+    --volume "$remote:$here" "$image" sleep infinity || exit
+  install="apt-get update -qq"
+  install+=" && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg"
+  install+=" && pip install -q --no-cache-dir --root-user-action=ignore"
+  install+=" --extra-index-url https://download.pytorch.org/whl/cpu '$package'"
+  change_client_quietly docker exec "$container" sh -c "$install" || exit
+fi
+
+# Runs one level's GuideLLM, with the arguments given, here or in the client's container.
+run_level() {
+  if [[ -v client ]]; then
+    change_client docker exec --user "$user" --env HOME=/tmp \
+      --env "GUIDELLM__SPEC__BACKEND__TARGET=$target" "$container" guidellm "$@"
+  else
+    GUIDELLM__SPEC__BACKEND__TARGET=$target guidellm "$@"
+  fi
+}
+
 first=1
 for i in "${!values[@]}"; do
   n=${values[i]}
   data=()
   while IFS= read -r source; do
     data+=(--data "$source")
-  done < <(jq -r --arg seed "$n" --arg path "$output/$cell-$n.jsonl" '.data[]
+  done < <(jq -r --arg seed "$n" --arg path "$here/$cell-$n.jsonl" '.data[]
     | if .kind == "json_file" then .path = $path
       elif .kind == "synthetic_image" then .seed = $seed else . end
     | to_entries | map("\(.key)=\(.value)") | join(",")' <<<"$spec")
@@ -208,13 +319,26 @@ for i in "${!values[@]}"; do
     last=$((first + rows[i] - 1))
     sed -n "$first,${last}p" "$source_file" >"$output/$cell-$n.jsonl" || exit
     first=$((last + 1))
+    if [[ -v client ]]; then
+      mapfile -t files < <(jq -r "$media | ltrimstr(\"/\")" "$output/$cell-$n.jsonl")
+      if ((${#files[@]})); then
+        echo "on $client: ${#files[@]} files of level $n's rows to $remote"
+        tar -C / -cf - "${files[@]}" | on_client tar -C "$remote" -xf - || exit
+      fi
+      jq -c --arg here "$here" 'map_values(if type == "string" and startswith("/")
+        then $here + . else . end)' "$output/$cell-$n.jsonl" |
+        on_client tee "$remote/$cell-$n.jsonl" >/dev/null || exit
+    fi
   fi
-  GUIDELLM__SPEC__BACKEND__TARGET=$target guidellm run -c "$scenario" \
+  run_level run -c "$scenario_path" \
     --profile "kind=$kind,$level_key=$n" \
     "${data[@]}" \
     --seed "kind=static,value=$n" \
     "${constraints[@]}" \
     --backend "$backend" \
     --tokenizer "kind=huggingface_auto,model=$tokenizer" \
-    --output "kind=json,path=$output/$cell-$n.json" || exit
+    --output "kind=json,path=$here/$cell-$n.json" || exit
+  if [[ -v client ]]; then
+    on_client cat "$remote/$cell-$n.json" >"$output/$cell-$n.json" || exit
+  fi
 done

@@ -98,7 +98,9 @@ cache has been queried since its restart ([the cell runner](../bench/README.md#t
 and the smoke's requests query it. A level re-run after the smoke or another level restarts its
 row first, with `docker restart <container>` on the host. A level runs only from a client whose
 `tailscale ping` to the host answers direct, never over a relay
-([running a cell](../bench/README.md#running-a-cell)).
+([running a cell](../bench/README.md#running-a-cell)); off the hosts' LAN, the laptop runs each
+level from another host with `--client <host>`
+([from another host](../bench/README.md#from-another-host)).
 
 The update is validated on stability, not performance: a release is kept for its security and
 compatibility as well as its speed, and a row's figures vary between releases. Each short level's

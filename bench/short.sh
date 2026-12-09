@@ -7,8 +7,10 @@
 # and never judges. When the row holds, it prints the hosting profile set that moves the row's
 # validated_vllm to the vLLM pin in lib/vllm.env. It exits 0 when the row holds, 1 when it doesn't,
 # 2 on a refusal before the level runs, and the cell runner's status when the level fails.
+# --client runs the level from a throwaway container on that host, as the cell runner's --client
+# does.
 #
-#   bench/short.sh --host <host> --alias <alias> --cell <cell> [--output <dir>]
+#   bench/short.sh --host <host> --alias <alias> --cell <cell> [--output <dir>] [--client <host>]
 #
 # See bench/README.md.
 set -uo pipefail
@@ -18,7 +20,7 @@ source "$root/lib/profile.sh"
 
 usage() {
   echo "short: $1" >&2
-  echo "usage: bench/short.sh --host <host> --alias <alias> --cell <cell> [--output <dir>]" >&2
+  echo "usage: bench/short.sh --host <host> --alias <alias> --cell <cell> [--output <dir>] [--client <host>]" >&2
   exit 2
 }
 
@@ -30,13 +32,14 @@ refuse() {
 output=$root/.state/bench
 while (($#)); do
   case $1 in
-    --host | --alias | --cell | --output)
+    --host | --alias | --cell | --output | --client)
       (($# >= 2)) || usage "$1 needs a value"
       case $1 in
         --host) host=$2 ;;
         --alias) alias=$2 ;;
         --cell) cell=$2 ;;
         --output) output=$2 ;;
+        --client) client=$2 ;;
       esac
       shift 2
       ;;
@@ -111,14 +114,15 @@ answers() {
   curl --silent --fail --max-time 5 --output /dev/null "$health"
 }
 
-echo "short level: $alias on $host, $scenario at $level for $seconds s, vLLM $release"
+echo "short level: $alias on $host${client:+ from $client}, $scenario at $level for $seconds s, vLLM $release"
 if ! answers; then
   echo "doesn't hold: $health doesn't answer before the level; validated_vllm stays"
   exit 1
 fi
 
 "$root/bench/cell.sh" --host "$host" --alias "$alias" --scenario "$root/$scenario" --cell "$cell" \
-  --output "$output" --seconds "$seconds" "$level${rows:+:$rows}" || exit
+  --output "$output" --seconds "$seconds" ${client:+--client "$client"} "$level${rows:+:$rows}" ||
+  exit
 
 table=$(jq -r --arg purpose "$purpose" -f "$root/bench/levels.jq" "$output/$cell-$level.json") ||
   exit
