@@ -2,7 +2,8 @@
 # Tests for bench/cell.sh, the bench cell runner, with guidellm and curl stubbed: the GuideLLM run
 # it starts for each level, streams or a rate, the rows and seeds each level takes, the duration and
 # request count it sets, the row's cache counters it reads before the first level, the load sent
-# through the gateway with a key, and what it refuses before any request.
+# through the gateway with a key, each level run from a container on a client host with ssh stubbed,
+# and what it refuses before any request.
 # shellcheck source=tests/lib.sh
 source "$(dirname "$0")/lib.sh"
 
@@ -11,8 +12,16 @@ vllm:prefix_cache_queries_total{engine="0",model_name="openai/gpt-oss-120b"} 0.0
 vllm:prefix_cache_hits_total{engine="0",model_name="openai/gpt-oss-120b"} 0.0
 vllm:mm_cache_queries_total{engine="0",model_name="openai/gpt-oss-120b"} 0.0'
 
+# Runs the cell runner with guidellm and curl stubbed: guidellm writes $tmp/result.json, a result
+# with one request and its body unless the test wrote another, to the path its run names.
 run_cell() {
-  write_stub guidellm "${guidellm_body:-}"
+  [[ -e $tmp/result.json ]] ||
+    echo '{"benchmarks": [{"requests": {"successful": [{"request_id": "r", "request_args": "body"}]}}]}' \
+      >"$tmp/result.json"
+  write_stub guidellm "for arg in \"\$@\"; do
+  [[ \$arg != kind=json,path=* ]] || cp $(printf %q "$tmp/result.json") \"\${arg#kind=json,path=}\"
+done
+${guidellm_body:-}"
   write_stub curl "case \"\$*\" in
   *:3000/*) cat >$(printf %q "$tmp/header"); [[ -e $(printf %q "$tmp/gateway-up") ]] || exit 22 ;;
   *) cat $(printf %q "$tmp/metrics") 2>/dev/null || exit 22 ;;
@@ -64,6 +73,18 @@ test_each_level_runs_alone_against_the_rows_port_alias_and_tokenizer() {
   assert_equal calls "$(calls)" "curl --silent --fail --max-time 5 http://gb10-1:8000/metrics
 guidellm run -c $repo/bench/agent-capacity.yaml --profile kind=concurrent,streams=4 --data kind=synthetic_text,prompt_tokens=65536,output_tokens=256 --seed kind=static,value=4 --backend kind=openai_http,model=agent --tokenizer kind=huggingface_auto,model=openai/gpt-oss-120b --output kind=json,path=$tmp/out/c-4.json
 guidellm run -c $repo/bench/agent-capacity.yaml --profile kind=concurrent,streams=8 --data kind=synthetic_text,prompt_tokens=65536,output_tokens=256 --seed kind=static,value=8 --backend kind=openai_http,model=agent --tokenizer kind=huggingface_auto,model=openai/gpt-oss-120b --output kind=json,path=$tmp/out/c-8.json"
+}
+
+test_a_levels_result_keeps_everything_but_each_requests_body() {
+  serve_metrics "$clean_metrics"
+  jq -n '{benchmarks: [{metrics: {m: 1}, requests: {
+    successful: [{request_id: "a", request_args: "page", request_latency: 2}],
+    incomplete: [{request_id: "b", request_args: "window"}], errored: []}}]}' >"$tmp/result.json"
+  agent_cell 4
+  assert_equal status "$status" 0
+  assert_equal result "$(jq -c . "$tmp/out/c-4.json")" \
+    '{"benchmarks":[{"metrics":{"m":1},"requests":{"successful":[{"request_id":"a","request_latency":2}],"incomplete":[{"request_id":"b"}],"errored":[]}}]}'
+  assert_equal "files left" "$(ls "$tmp/out")" "c-4.json"
 }
 
 test_guidellm_runs_against_the_rows_address() {
@@ -126,7 +147,7 @@ test_requests_replaces_the_scenarios_request_count() {
   assert_equal status "$status" 0
   assert_contains calls "$(guidellm_calls)" "--seed kind=static,value=4 --constraint kind=max_duration,seconds=570 --constraint kind=max_requests,count=3 --backend"
   assert_equal "constraints" "$(guidellm_calls | grep -o -- '--constraint' | wc -l)" 2
-  rm -f "$tmp/calls"
+  rm -f "$tmp/calls" "$tmp"/out/*
   agent_cell --requests 300 --seconds 90 4
   assert_contains calls "$(guidellm_calls)" "--seed kind=static,value=4 --constraint kind=max_requests,count=300 --constraint kind=max_duration,seconds=90 --backend"
 }
@@ -160,7 +181,7 @@ test_row_down_runs_only_with_the_row_stopped() {
   gateway_cell --row-down 4
   assert_equal status "$status" 0
   assert_equal "guidellm runs" "$(guidellm_calls | wc -l)" 1
-  rm -f "$tmp/calls"
+  rm -f "$tmp/calls" "$tmp"/out/*
   serve_metrics "$clean_metrics"
   gateway_cell --row-down 4
   assert_equal status "$status" 2
@@ -332,6 +353,203 @@ test_outside_the_bench_environment_it_refuses() {
     --scenario "$repo/bench/agent-capacity.yaml" --cell c --output "$tmp/out" 8
   assert_equal status "$status" 2
   assert_contains stderr "$err" "cell: guidellm is not on PATH"
+  assert_equal calls "$(calls)" ""
+}
+
+# Stubs ssh as the client host: Docker usable unless $tmp/no-docker exists, a direct path to the
+# row unless $tmp/relayed does, the row's host resolved unless $tmp/unresolved does, the client's
+# image absent unless $tmp/image-present does, the inputs written to $tmp/remote/ and the files
+# copied listed in $tmp/copied, GuideLLM's run failing when $tmp/level-fails exists, and its result
+# read as $tmp/result.json.
+stub_client() {
+  mkdir -p "$tmp/remote"
+  echo '{"benchmarks": []}' >"$tmp/result.json"
+  write_stub ssh "command=\${*: -1}
+case \$command in
+  'sh -c '*'docker version'*) [[ ! -e $(printf %q "$tmp/no-docker") ]] || exit 1; echo 1000:1000 ;;
+  'getent ahostsv4 '*) [[ ! -e $(printf %q "$tmp/unresolved") ]] || exit 2; echo '<address> STREAM gb10-1' ;;
+  'tailscale ping '*)
+    if [[ -e $(printf %q "$tmp/relayed") ]]; then echo 'pong from gb10-1 (<address>) via DERP(fra) in 40ms'; exit 1; fi
+    echo 'pong from gb10-1 (<address>) via <address>:41641 in 1ms' ;;
+  'docker image inspect '*) [[ -e $(printf %q "$tmp/image-present") ]] ;;
+  'mktemp '*) echo /tmp/hosting-bench.abc ;;
+  'tee '*) cat >$(printf %q "$tmp/remote")/\"\${command##*/}\" ;;
+  'tar '*) tar -tf - >>$(printf %q "$tmp/copied") ;;
+  *' guidellm run '*) [[ ! -e $(printf %q "$tmp/level-fails") ]] || exit 3 ;;
+  'docker exec '*' jq -c '*) cat $(printf %q "$tmp/result.json") ;;
+esac"
+}
+
+client_calls() {
+  calls | sed -n 's/^ssh -o BatchMode=yes -o ServerAliveInterval=30 framework-2 //p'
+}
+
+# The script the client's shell runs to start the container with the row's host at the address the
+# client resolves.
+# shellcheck disable=SC2016 # The client's shell expands it.
+run_script='address=$(getent ahostsv4 "$1" | awk "NR == 1 { print \$1 }") && [ -n "$address" ] || exit 1; host=$1; shift; exec docker run --add-host "$host:$address" "$@"'
+
+# Writes the rows scenario's file of <count> rows, each naming its own audio file under
+# $tmp/media/, which exists unless its number is among those given: media_rows <count> [<n>...].
+media_rows() {
+  local count=$1 n
+  shift
+  write_rows_scenario 0
+  mkdir -p "$tmp/media"
+  seq 1 "$count" | jq -c --arg dir "$tmp/media" '{prompt: "p", audio: "\($dir)/a\(.).wav"}' \
+    >"$tmp/rows.jsonl"
+  for n in $(seq 1 "$count"); do
+    [[ " $* " == *" $n "* ]] || touch "$tmp/media/a$n.wav"
+  done
+}
+
+test_client_runs_each_level_in_a_container_on_the_client_and_brings_its_result_back() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  agent_cell --client framework-2 4 8
+  assert_equal status "$status" 0
+  assert_equal "local guidellm runs" "$(guidellm_calls)" ""
+  local container run
+  container=$(client_calls | sed -n 's/^.* sh gb10-1 --detach --name \([^ ]*\) .*/\1/p')
+  [[ $container == hosting-bench-c-[0-9]* ]] || fail "container name: got [$container]"
+  run="docker exec --user 1000:1000 --env HOME=/tmp --env GUIDELLM__SPEC__BACKEND__TARGET=http://gb10-1:8000 $container guidellm run -c /bench/scenario.yaml"
+  assert_equal "client calls" "$(client_calls)" "sh -c 'docker version --format \"{{.Server.Version}}\" >/dev/null && echo \"\$(id -u):\$(id -g)\"'
+tailscale ping --c 1 --timeout 5s gb10-1
+getent ahostsv4 gb10-1
+docker image inspect python:3.15.3-slim
+mktemp -d -t hosting-bench.XXXXXX
+tee /tmp/hosting-bench.abc/scenario.yaml
+sh -c '$run_script' sh gb10-1 --detach --name $container --network host --volume /tmp/hosting-bench.abc:/bench python:3.15.3-slim sleep infinity
+docker exec $container sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg jq && pip install -q --no-cache-dir --root-user-action=ignore --extra-index-url https://download.pytorch.org/whl/cpu '\''guidellm[vision,audio]==0.9.0'\'''
+$run --profile kind=concurrent,streams=4 --data kind=synthetic_text,prompt_tokens=65536,output_tokens=256 --seed kind=static,value=4 --backend kind=openai_http,model=agent --tokenizer kind=huggingface_auto,model=openai/gpt-oss-120b --output kind=json,path=/bench/c-4.json
+docker exec $container jq -c 'del(.benchmarks[]?.requests[]?[]?.request_args)' /bench/c-4.json
+$run --profile kind=concurrent,streams=8 --data kind=synthetic_text,prompt_tokens=65536,output_tokens=256 --seed kind=static,value=8 --backend kind=openai_http,model=agent --tokenizer kind=huggingface_auto,model=openai/gpt-oss-120b --output kind=json,path=/bench/c-8.json
+docker exec $container jq -c 'del(.benchmarks[]?.requests[]?[]?.request_args)' /bench/c-8.json
+docker rm --force $container
+rm -rf /tmp/hosting-bench.abc
+docker image rm python:3.15.3-slim"
+  assert_equal scenario "$(cat "$tmp/remote/scenario.yaml")" "$(cat "$repo/bench/agent-capacity.yaml")"
+  assert_equal "level 4 result" "$(cat "$tmp/out/c-4.json")" '{"benchmarks": []}'
+  assert_equal "level 8 result" "$(cat "$tmp/out/c-8.json")" '{"benchmarks": []}'
+  assert_contains stdout "$out" " sh gb10-1 --detach --name $container "
+  assert_contains stdout "$out" "on framework-2: docker image rm python:3.15.3-slim"
+}
+
+test_client_leaves_an_image_the_level_did_not_pull() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  touch "$tmp/image-present"
+  agent_cell --client framework-2 4
+  assert_equal status "$status" 0
+  assert_equal "image removed" "$(client_calls | grep -c '^docker image rm ')" 0
+  assert_equal "last call" "$(client_calls | tail -n 1)" "rm -rf /tmp/hosting-bench.abc"
+}
+
+test_client_copies_each_levels_rows_and_the_files_they_name() {
+  serve_metrics "$clean_metrics"
+  media_rows 5
+  stub_client
+  run_cell --host framework --alias audio --scenario "$tmp/rows.yaml" --cell a --output "$tmp/out" \
+    --client framework-2 2:2 4:3
+  assert_equal status "$status" 0
+  assert_equal copied "$(cat "$tmp/copied")" "${tmp#/}/media/a1.wav
+${tmp#/}/media/a2.wav
+${tmp#/}/media/a3.wav
+${tmp#/}/media/a4.wav
+${tmp#/}/media/a5.wav"
+  assert_equal "level 4 rows there" "$(jq -r .audio "$tmp/remote/a-4.jsonl" | paste -sd ' ')" \
+    "/bench$tmp/media/a3.wav /bench$tmp/media/a4.wav /bench$tmp/media/a5.wav"
+  assert_equal "level 4 rows here" "$(jq -r .audio "$tmp/out/a-4.jsonl" | paste -sd ' ')" \
+    "$tmp/media/a3.wav $tmp/media/a4.wav $tmp/media/a5.wav"
+  assert_contains calls "$(client_calls)" " --data kind=json_file,path=/bench/a-4.jsonl --seed"
+  assert_contains stdout "$out" "on framework-2: 3 files of level 4's rows to /tmp/hosting-bench.abc"
+}
+
+test_client_removes_what_it_left_when_a_level_fails() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  touch "$tmp/level-fails"
+  agent_cell --client framework-2 4 8
+  assert_equal status "$status" 3
+  assert_equal "levels run" "$(client_calls | grep -c ' guidellm run ')" 1
+  assert_equal "results brought back" "$(client_calls | grep -c ' jq -c ')" 0
+  assert_equal "last calls" "$(client_calls | tail -n 3 | sed 's/hosting-bench-c-[0-9]*/<container>/')" \
+    "docker rm --force <container>
+rm -rf /tmp/hosting-bench.abc
+docker image rm python:3.15.3-slim"
+}
+
+assert_client_refused() {
+  assert_equal status "$status" 2
+  assert_contains stderr "$err" "$1"
+  assert_equal "changes on the client" "$(client_calls | grep -cE '^(mktemp|docker run|tee|tar) |exec docker run')" 0
+  assert_equal "guidellm runs" "$(guidellm_calls)" ""
+}
+
+test_client_refuses_the_rows_own_host_and_the_gateway() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  agent_cell --client gb10-1 4
+  assert_client_refused "cell: --client gb10-1 is the row's host; a level runs from another"
+  touch "$tmp/gateway-up"
+  AI_GATEWAY_TOKEN=$gateway_key run_cell --host gb10-2 --alias vision \
+    --scenario "$repo/bench/vision-capacity.yaml" --cell g --gateway gb10-2 --client framework-2 4
+  assert_client_refused "cell: --client doesn't take --gateway"
+  assert_equal calls "$(calls)" ""
+}
+
+test_client_refuses_a_host_without_docker() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  touch "$tmp/no-docker"
+  agent_cell --client framework-2 4
+  assert_client_refused "cell: framework-2 doesn't answer over ssh with a Docker it can use"
+}
+
+test_client_refuses_a_relayed_path_to_the_row() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  touch "$tmp/relayed"
+  agent_cell --client framework-2 4
+  assert_client_refused "cell: framework-2's tailscale ping to gb10-1 doesn't answer direct; a level runs over a direct path"
+  [[ $err != *"<address>"* ]] || fail "the refusal prints the ping's addresses"
+}
+
+test_client_refuses_a_row_host_the_client_does_not_resolve() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  touch "$tmp/unresolved"
+  agent_cell --client framework-2 4
+  assert_client_refused "cell: framework-2 doesn't resolve gb10-1"
+}
+
+test_client_runs_the_container_with_the_rows_host_at_the_address_the_client_resolves() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  agent_cell --client framework-2 4
+  local script
+  script=$(client_calls | sed -n "s/^sh -c '\\(.*\\)' sh gb10-1 --detach .*/\\1/p")
+  mkdir -p "$tmp/fake"
+  cat >"$tmp/fake/getent" <<'EOF'
+#!/usr/bin/env bash
+echo "<address> STREAM $2"
+EOF
+  cat >"$tmp/fake/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*"
+EOF
+  chmod +x "$tmp/fake/getent" "$tmp/fake/docker"
+  assert_equal "docker run" "$(PATH=$tmp/fake:$PATH sh -c "$script" sh gb10-1 --detach x)" \
+    "docker run --add-host gb10-1:<address> --detach x"
+}
+
+test_client_refuses_rows_naming_a_missing_file() {
+  serve_metrics "$clean_metrics"
+  media_rows 4 3
+  stub_client
+  run_cell --host framework --alias audio --scenario "$tmp/rows.yaml" --cell a --output "$tmp/out" \
+    --client framework-2 2:3
+  assert_client_refused "cell: the levels' rows name $tmp/media/a3.wav, which is not a file"
   assert_equal calls "$(calls)" ""
 }
 

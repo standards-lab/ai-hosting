@@ -361,3 +361,75 @@ Across the rounds 0 requests' audio hit the multimodal cache, and the row finish
 - A first round at 2026-11-26T04:48:18Z ran the audio row at 32 streams, the earlier target, before
   the cap moved to 48 (`.state/bench/layout32-v2-audio-framework-32.json`): 1.887 requests a second,
   1.940 on the second-half rate, as [audio-real-30s](#audio-real-30s)' 32 streams read 1.889.
+
+## audio-miopen-rocm-10.1
+
+The audio row on `framework` without `MIOPEN_FIND_MODE=FAST`, on 2026-12-09, on branch
+`route-preference`: the watch register's gfx1151 action
+([watch.md](../watch.md#a-gfx1151-miopen-find-database-in-vllms-rocm-image)), on vLLM v0.35.0,
+whose ROCm image is built on ROCm 10.1 with MIOpen 3.6.1. The row's settings are the profile's: cap
+48, queue limit 192, fraction 0.30, context 8,192.
+
+**The image.** With FAST dropped from
+[the Dockerfile](../../images/vllm-openai-rocm-audio/Dockerfile), on the host's clone:
+
+```sh
+cd ~/ai-hosting && git pull && mise install && mise exec -- bin/hosting engine update audio
+```
+
+It built `ai-hosting/vllm-openai-rocm-audio:v0.35.0`,
+`sha256:b5db66101e85f5ba38f0964c46144c98e3873ce90cf4bf5683c4351d1e935459`, on
+`vllm/vllm-openai-rocm:v0.35.0@sha256:6735b43d…`, its decoder layer cached, against
+`sha256:dfa5a51a…` with FAST ([vllm-v0.35.0](gateway.md#vllm-v0350)). The row started at 18:10:55Z
+with no `MIOPEN_FIND_MODE` in its environment; the base image's `MIOPEN_DEBUG_CONV_DIRECT=0` and
+`MIOPEN_DEBUG_CONV_GEMM=0` stay. Its KV cache held 485,343 tokens, as with FAST. The image's MIOpen
+ships `gfx115128.HIP.fdb.txt`, 4,998 entries, and `gfx115128.db.txt`, under
+`_rocm_sdk_libraries/share/miopen/db`, the watch entry's parity.
+
+**The probe.** Each of the four clips `bench/audio-clips.sh probe` writes went once, as
+[audio-probe](#audio-probe) sent them and scored with its measures, from 18:12:20Z, the row's first
+requests since its start. The laptop was off the hosts' LAN, so the requests ran from `framework-2`
+(`tailscale ping framework` direct), with Python's standard library, `max_tokens` 1,024:
+
+| Clip | Audio s | Status | Prompt tokens | Completion tokens | Finish | Latency s | Word ratio | Last 5 words |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10s | 9.90 | 200 | 281 | 29 | stop | 2.08 | 0.936 | yes |
+| 30s | 29.40 | 200 | 768 | 85 | stop | 4.05 | 0.896 | yes |
+| 60s | 56.60 | 200 | 783 | 86 | stop | 4.19 | 0.676 | no |
+| 120s | 115.36 | 200 | 783 | 85 | stop | 4.32 | 0.429 | no |
+
+The row's log for the probe holds no MIOpen line and no error: the 10 s request's
+`Triton kernel JIT compilation during inference: kernel_unified_attention` warning, and the 60 s and
+120 s clips' `Audio duration exceeds max`, as in audio-probe. The start logged Mooncake's
+`ImportError: Mooncake EP was not built`, which didn't stop it.
+
+- **Without FAST the row answers audio of 10 s and more whole, in normal time.** Each clip matches
+  [audio-probe](#audio-probe)'s prompt tokens and its score within a word; the 10 s clip took
+  2.08 s against 1.41, its first request carrying the Triton compile and MIOpen's timing below, and
+  the others within 0.3 s.
+- **The shipped find database holds none of the encoder's shapes.** None of its 4,998 entries is
+  one of the encoder's 1×5 grouped convolutions. MIOpen timed them live and wrote them to a new user
+  find database, `gfx115128.HIP.3_6_1_39d8d603.ufdb.txt` under the row's home, `~/.cache/vllm` on
+  the host, born at 18:12:20Z: three convolutions for each clip length, each resolved to
+  `ConvHipImplicitGemmGroupFwdXdlops` at 0.10 to 2.51 ms, so the 60 s and 120 s clips reach the
+  encoder whole before the cut. The timing that failed under v0.34.0's MIOpen succeeds here.
+
+**The level.** The row restarted, `docker restart vllm-audio`, healthy at 18:13:58Z, then:
+
+```sh
+MISE_ENV=bench mise exec -- bench/short.sh --host framework --alias audio \
+  --cell vllm-v0.35.0-lan-audio-nofast --client framework-2
+```
+
+| Row | Client | Level | Ran (UTC) | ok/err/inc | req/s | Second-half req/s | TTFT med ms | ITL med ms | lat med s | lat p90 s | RTFx median | RTFx min | RTFx ≥ 5 | Floor |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| audio, framework | framework-2 | 48 streams, 300 s, 900 windows | 18:20:44–18:25:44 | 575/0/48 | 1.917 | 2.060 | 1,188 | 266.80 | 24.02 | 31.08 | 1.22 | 0.63 | 14/575 | misses |
+
+- **The level holds, as it did under FAST**: no request failed, and `/health` answered after it.
+  [vllm-v0.35.0](gateway.md#vllm-v0350)'s level under FAST read 576/0/47 and 1.917 requests a
+  second, TTFT median 1,159 ms, latency median 23.82 s. The floor is `levels.jq`'s RTFx verdict,
+  which the row's cap doesn't follow. Over the level the user find database grew to 526 lines, one
+  set of convolutions for each window length, with no MIOpen error in the row's log.
+
+**Verdict:** FAST stays dropped. **Tools:** vLLM v0.35.0, MIOpen 3.6.1 (ROCm 10.1), GuideLLM 0.9.0
+in a `python:3.15.3-slim` container on `framework-2`.

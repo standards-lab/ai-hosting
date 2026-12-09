@@ -129,13 +129,13 @@ test_probe_host_lists_the_images_no_container_uses_by_image_id() {
     "inspect --format {{.Image}} c1 c2") printf "%s\n" sha256:aaa sha256:bbb ;;
     "image ls -f dangling=false --no-trunc"*)
       printf "%s\n" "sha256:aaa gateway-grafana:latest 1.89GB" \
-        "sha256:bbb vllm/vllm-openai:v0.34.0 20GB" \
+        "sha256:bbb vllm/vllm-openai:v0.35.0 20GB" \
         "sha256:ccc cr.agentgateway.dev/agentgateway:v1.7.0 142MB" ;;
   esac'
   probe_host
   assert_contains stdout "$out" "images no container uses:
   cr.agentgateway.dev/agentgateway:v1.7.0 142MB"
-  [[ $out != *gateway-grafana* && $out != *"vllm/vllm-openai:v0.34.0 20GB"* ]] ||
+  [[ $out != *gateway-grafana* && $out != *"vllm/vllm-openai:v0.35.0 20GB"* ]] ||
     fail "an image a container uses is listed: $out"
 }
 

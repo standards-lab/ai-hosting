@@ -16,6 +16,7 @@ frontendPolicies:
     add:
       retry_after: 'response.headers["retry-after"]'
       overflow: 'response.headers["x-gateway-overflow"]'
+      side: 'response.headers["x-gateway-side"]'
       key_name: 'apiKey.name'
     otlp:
       host: otel-collector:4317
@@ -118,6 +119,9 @@ routes:
             ai: &row-priority
               transformations:
                 priority: 'apiKey.class == "bulk" ? 10 : 0'
+            responseHeaderModifier:
+              set:
+                x-gateway-side: local
       - providers:
         - name: agent-azure
           hostOverride: ${AZURE_FOUNDRY_ACCOUNT}.services.ai.azure.com:443
@@ -142,8 +146,9 @@ routes:
                 location:
                   header:
                     name: api-key
-            responseHeaderModifier: &overflow-marker
+            responseHeaderModifier:
               set:
+                x-gateway-side: azure
                 x-gateway-overflow: azure
             ai:
               transformations:
@@ -193,7 +198,9 @@ routes:
             health: *azure-health
             backendTLS: {}
             backendAuth: *azure-auth
-            responseHeaderModifier: *overflow-marker
+            responseHeaderModifier: &overflow-marker
+              set:
+                x-gateway-overflow: azure
             ai:
               transformations:
                 max_completion_tokens: 'has(llmRequest.max_completion_tokens) ? llmRequest.max_completion_tokens : llmRequest.max_tokens'
@@ -317,6 +324,11 @@ routes:
       routes:
         /v1/chat/completions: completions
         /v1/responses: responses
+    retry:
+      attempts: 1
+      backoff: 20ms
+      codes: []
+      condition: &azure-failure '!has(response.code) || response.code >= 500 || response.code in [401, 403, 429]'
     localRateLimit: *key-rates
   backends:
   - ai:
@@ -333,8 +345,16 @@ routes:
               - type: completions
               - type: responses
           policies:
+            health:
+              unhealthyExpression: *azure-failure
+              eviction:
+                consecutiveFailures: 1
+                duration: 5s
             backendTLS: {}
             backendAuth: *azure-auth
+            responseHeaderModifier:
+              set:
+                x-gateway-side: azure
             ai:
               transformations:
                 max_completion_tokens: >-
@@ -408,3 +428,17 @@ routes:
                 use_beam_search: 'fail("remove")'
                 vllm_xargs: 'fail("remove")'
                 watermarking: 'fail("remove")'
+      - providers:
+        - name: frontier-row
+          hostOverride: agent
+          provider:
+            custom:
+              model: agent
+              formats: *row-formats
+          policies:
+            health: *row-health
+            ai: *row-priority
+            responseHeaderModifier:
+              set:
+                x-gateway-side: local
+                x-gateway-overflow: local

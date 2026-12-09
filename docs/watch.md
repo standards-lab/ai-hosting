@@ -314,7 +314,7 @@ and
   on the ROCm SDK its `ROCM_SDK_VERSION` names, whose MIOpen comes from `ROCm/rocm-libraries`; the
   audio image's base, pinned in
   [`images/vllm-openai-rocm-audio/Dockerfile`](../images/vllm-openai-rocm-audio/Dockerfile) at the
-  release in [`lib/vllm.env`](../lib/vllm.env) (v0.34.0).
+  release in [`lib/vllm.env`](../lib/vllm.env) (v0.35.0).
 - **Wants:** a packaged gfx1151 find database in the image, so that MIOpen resolves the audio
   encoder's convolutions from it rather than by live solver timing, which fails on the Framework's
   gfx1151, and the audio image can drop `MIOPEN_FIND_MODE=FAST`
@@ -323,12 +323,14 @@ and
   databases, `projects/miopen/src/kernels/gfx115128.HIP.fdb.txt.bz2` (find) and
   `gfx115128.db.txt.bz2` (perf), named for the 40-CU part the Framework carries. TheRock's
   `therock-10.0` tag doesn't hold the merge (its compare is diverged); `therock-10.1` and
-  `therock-10.2` do. vLLM v0.34.0 builds its ROCm image on `ROCM_SDK_VERSION=10.0.0`, so the pinned
-  image predates the databases. Upstream, the gfx1151 database still reports 658 find-database
-  workspace mismatches once its DBSync test runs (rocm-libraries#16420). #15618, merged 2026-12-01
-  at `ee77f6d`, refreshes the shipped gfx1151 databases with newer measurements; `therock-10.2`
-  doesn't hold it. vllm#37472 reported vLLM hanging on gfx1151 for want of a solver database, and
-  was closed after a maintainer served a nightly image there.
+  `therock-10.2` do. vLLM v0.34.0 built its ROCm image on `ROCM_SDK_VERSION=10.0.0`, before the
+  databases; v0.35.0 builds it on ROCm 10.1, whose MIOpen 3.6.1 ships `gfx115128.HIP.fdb.txt` and
+  `gfx115128.db.txt` under `_rocm_sdk_libraries/share/miopen/db`, readable in the audio image.
+  Upstream, the gfx1151 database still reports 658 find-database workspace mismatches once its
+  DBSync test runs (rocm-libraries#16420). #15618, merged 2026-12-01 at `ee77f6d`, refreshes the
+  shipped gfx1151 databases with newer measurements; `therock-10.2` doesn't hold it. vllm#37472
+  reported vLLM hanging on gfx1151 for want of a solver database, and was closed after a maintainer
+  served a nightly image there.
 - **Upstream:**
   - `upstream ROCm/rocm-libraries#10050 = merged` the gfx1151 and gfx1200 system databases.
   - `upstream ROCm/rocm-libraries#16420 = open` gfx1151's find-database workspace mismatches.
@@ -336,9 +338,9 @@ and
     databases, gfx1151's among them.
   - `upstream vllm-project/vllm#37472 = closed` vLLM on gfx1151 without MIOpen's solver database.
 - **Watched:**
-  - `text vllm-project/vllm docker/Dockerfile.rocm_base ARG ROCM_SDK_VERSION=10.0.0 = present`
-    the ROCm SDK vLLM's latest release builds its ROCm image on; its absence, a newer SDK, is the
-    change to read.
+  - `text vllm-project/vllm docker/Dockerfile.rocm_base ARG ROCM_SDK_VERSION=10.0.0 = absent`
+    the ROCm SDK vLLM's latest release builds its ROCm image on; absent since v0.35.0, which builds
+    on 10.1.
   - `release-contains ROCm/rocm-libraries 6ff142b359893aff2ff040fcd9456eb2befb6bf1 = present`
     the latest TheRock tag carries the gfx1151 databases.
 - **Parity:** a vLLM release whose ROCm image is built on a ROCm SDK carrying the merge, 10.1 or
@@ -348,7 +350,13 @@ and
   drop the setting from the image and from [engines](../context/engines.md#the-audio-image). If it
   fails, keep FAST and report the failure upstream in `ROCm/rocm-libraries`, with the image, the
   probe, and MIOpen's error, then add the report's upstream line here.
-- **State:** watching.
-- **Last checked:** 2026-12-07T16:28Z, `mise run watch`: #15618 has merged; vLLM v0.34.0, the latest
-  release, builds on `ROCM_SDK_VERSION=10.0.0`, and `therock-10.2`, the latest TheRock tag,
-  carries the databases.
+- **State:** adopted. Parity came with the pin's move to v0.35.0, and the action ran on
+  2026-12-09: the audio image, built without `MIOPEN_FIND_MODE=FAST`, answered the probe whole on
+  audio of 10 s and more, and the short level held, so the image dropped the setting
+  ([audio-miopen-rocm-10.1](findings/audio.md#audio-miopen-rocm-101)). The shipped find database
+  holds none of the audio encoder's convolution shapes; MIOpen 3.6.1 timed them live, which
+  succeeded where it had failed, and wrote them to the row's user find database. No upstream report
+  was owed.
+- **Last checked:** 2026-12-09T18:14Z, `mise run watch`: vLLM v0.35.0, the latest release, no longer
+  builds on `ROCM_SDK_VERSION=10.0.0`, and `therock-10.2`, the latest TheRock tag, carries the
+  databases.

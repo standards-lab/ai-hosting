@@ -19,9 +19,9 @@ a throwaway key of its own.
 
 | Tool | Version |
 | --- | --- |
-| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), [gateway-key-aliases](#gateway-key-aliases), [gateway-frontier](#gateway-frontier), and [gateway-overflow-v1.8.1](#gateway-overflow-v181), v1.7.0 in every other cell |
-| vLLM | v0.34.0, each row as its class profile renders it |
-| GuideLLM | 0.8.1, in the bench environment ([bench/README.md](../../bench/README.md)) |
+| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), [vllm-v0.35.0](#vllm-v0350), [gateway-key-aliases](#gateway-key-aliases), [gateway-frontier](#gateway-frontier), [gateway-overflow-v1.8.1](#gateway-overflow-v181), and [gateway-route-preference](#gateway-route-preference), v1.7.0 in every other cell |
+| vLLM | each row as its class profile renders it: v0.35.0 in [vllm-v0.35.0](#vllm-v0350) and [gateway-route-preference](#gateway-route-preference), v0.34.0 in every other cell |
+| GuideLLM | 0.9.0 in [vllm-v0.35.0](#vllm-v0350), in a container on another host ([bench/README.md](../../bench/README.md#from-another-host)); 0.8.1 in every other cell, in the bench environment ([bench/README.md](../../bench/README.md)) |
 | curl | 8.23.0, the laptop's |
 | jq | 1.8.2, the laptop's |
 
@@ -31,6 +31,9 @@ only through a DERP relay. The live parts of [torii-v1.8.1](#torii-v181),
 [gateway-key-aliases](#gateway-key-aliases), and [gateway-frontier](#gateway-frontier) probably ran
 over the relay too: the laptop's NetworkManager log has it joining that network at 16:20:56Z, before
 the first of them. No ping was recorded with those cells, so their path is inferred, not measured.
+[gateway-route-preference](#gateway-route-preference) ran over the relay, its ping recorded. In
+[vllm-v0.35.0](#vllm-v0350) the short levels ran from a container on framework-2 or framework,
+each ping to the row's host direct.
 
 ## gateway-buckets
 
@@ -946,6 +949,95 @@ The 35,549 earlier rows were all there. Mimir held `up` at 1 for `instance="tori
 - **No reply carried the overflow marker,** so nothing went to Azure. The larger retry on a stopped
   row is in [gateway-overflow-v1.8.1](#gateway-overflow-v181).
 
+## vllm-v0.35.0
+
+The vLLM pin's move from v0.34.0 to v0.35.0 on 2026-12-09, on branch `route-preference`
+([the pin moves](../upgrades.md#the-pin-moves)): every row's update, the configuration review, the
+smoke, and each row's short level, which held on all four. **The short levels ran from inside the
+LAN**, each from a throwaway GuideLLM container on a host other than the row's
+([from another host](../../bench/README.md#from-another-host)). The laptop was off the hosts' LAN,
+reaching them only through a DERP relay; the first attempt's levels ran from it over the relay and
+were discarded, as below.
+
+**The update.** On each host, a clean clone on `main`, then:
+
+```sh
+cd ~/ai-hosting && git fetch && git switch route-preference && mise install && hosting engine update
+```
+
+| Host | Row | Before | After | Healthy |
+| --- | --- | --- | --- | --- |
+| gb10-1 | agent | `vllm/vllm-openai:v0.34.0`, `sha256:20fdb089…` | `vllm/vllm-openai:v0.35.0`, `sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56` | 14:43:04Z |
+| gb10-2 | vision | the same as gb10-1 | the same as gb10-1 | 14:52:23Z |
+| framework | audio | the audio image on `vllm/vllm-openai-rocm:v0.34.0` | `ai-hosting/vllm-openai-rocm-audio:v0.35.0`, `sha256:dfa5a51a788a96f062fb34010d6f69f6f9a9d63d9dcb0a8e31de4de8c50d1a6b`, built on `vllm/vllm-openai-rocm:v0.35.0@sha256:6735b43d…` | 14:59:54Z |
+| framework-2 | embedding | `vllm/vllm-openai-rocm:v0.34.0`, `sha256:3cb773d2…` | `vllm/vllm-openai-rocm:v0.35.0`, `sha256:6735b43d690efc66934ccd55485913b68350de626b832b07cd27f53763256ea7` | 15:06:00Z |
+
+The audio image's build took Python 3.14.10, av 19.0.2, soundfile 0.14.0, and soxr 1.2.0. Each
+row's KV cache, as its start log gives it: agent 1,733,249 tokens, unchanged; vision 278,132, against
+272,661 on v0.34.0; audio 485,343, against 431,113. gb10-2 reverted to `main` and v0.34.0 at
+15:33:15Z, after the first attempt's vision level failed over the relay, and returned to the branch
+and v0.35.0 at about 15:50Z, its container started at 15:49:12Z. Each row's image was read again at
+16:29Z with `docker inspect` on its host: the digests above.
+
+**The configuration review,** v0.34.0 to v0.35.0. Nothing holds the pin. The release removes
+`--mamba-cache-mode`, `--log-config-file`, `--disable-cascade-attn`, the `lm-format-enforcer`
+backend, Mamba1, DBRX, TeleChat, JinaEmbeddingsV5, and the `phi4_mini_json` parser; no row uses
+any of them, read against every profile flag and the rendered `--max-num-seqs`, `--max-model-len`,
+`--gpu-memory-utilization`, and `--max-num-queued-reqs`. Beside them:
+
+- Python 3.14 in every image.
+- ROCm 10.1 drops rocm-smi_lib; `hosting engine memory` reads `amdgpu_top` on the host, so it is
+  unaffected.
+- `max_tokenize_tokens` is now enforced on `/tokenize`. Probed on the embedding row at 15:06:23Z:
+  402 and 702 tokens each answered 200 with its count, against a `max_model_len` of 512, so chunk
+  sizing is unaffected.
+- The Rust frontend enforces `--max-num-queued-reqs`; the rows run the Python frontend.
+- A new `/health_generate` endpoint, a candidate for a row's health and the gateway's row health,
+  which would be a gateway change of its own.
+- `VLLM_MAX_MEDIA_PREPROCESSING_BYTES` defaults to about 683 MiB, far above a page or a 30 s clip.
+- No change bears on a watch entry ([watch.md](../watch.md)).
+- Start-log warnings, none fatal: agent's "Auto-initialization of reasoning token IDs failed"
+  (`openai_gptoss`), vision's "w1_weight_scale_2 must match w3_weight_scale_2", and audio's ROCm
+  "skinny-GEMM guard engaged" on `lm_head`.
+
+**The smoke,** `hosting gateway smoke` on gb10-2, passed all 17 steps three times: at 15:06Z with all
+four rows on v0.35.0, during [gateway-route-preference](#gateway-route-preference), and at
+18:01:15Z, after the short levels below.
+
+**The short levels.** Each row was restarted with `docker restart <container>` on its host, its
+`/health` answered through the host's short name, and then its level ran, one at a time:
+
+```sh
+MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> \
+  --cell vllm-v0.35.0-lan-<alias> --client <client>
+```
+
+Each client's `tailscale ping` to the row's host answered direct, through the LAN, before its level.
+The figures are `levels.jq`'s, recorded and never gated:
+
+| Row | Client | Level | Ran (UTC) | ok/err/inc | req/s | TTFT med ms | ITL med ms | lat med s | lat p90 s | Other | Floor |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| agent, gb10-1 | framework-2 | 4 sessions, 300 s | 16:46:53–16:51:53 | 40/0/4 | 0.133 | 592 | 49.06 | 25.86 | 31.93 | 68.27 output tok/s | meets |
+| vision, gb10-2 | framework-2 | 32 streams, 570 s, 280 dense pages | 16:54:59–17:04:29 | 107/0/30 | 0.184 | 2,189 | 142.96 | 138.62 | 203.81 | 14.11 images a minute, 0/107 within 10 s | misses |
+| audio, framework | framework-2 | 48 streams, 300 s, 900 windows | 17:28:40–17:33:40 | 576/0/47 | 1.917 | 1,159 | 265.16 | 23.82 | 31.18 | RTFx median 1.23, minimum 0.61, 14/576 at 5 or more | misses |
+| embedding, framework-2 | framework | 78 requests a second, 300 s | 17:49:13–17:54:13 | 23,284/0/8 | 77.587 | – | – | 0.20 | 0.21 | 39,647 prompt tok/s | meets |
+
+Every level held: no request failed, and each row's `/health` answered before and after it. The
+requests in flight at a level's end were cut by its duration. Each row's `validated_vllm` moved to
+v0.35.0; its `measured_vllm` stays v0.34.0. The first audio run, from 17:06:50Z, sent no request:
+GuideLLM's backend check timed out connecting, since inside the container `framework` resolved to
+an address the row doesn't publish on, and the runner was fixed to give the container the address
+the client resolves before the level ran again.
+
+**The first attempt, discarded.** The levels first ran from the laptop over the relay, which
+[running a cell](../../bench/README.md#running-a-cell) rules out: GuideLLM's fixed 5 s writes time
+out on uploads over it. Vision failed 2 requests with `WriteTimeout`, which led to gb10-2's revert
+above. Neither that failure nor agent's hold over the relay counts, and no `validated_vllm` was
+moved on them.
+
+**Tools:** vLLM v0.35.0, GuideLLM 0.9.0 in a `python:3.15.3-slim` container with PyTorch's CPU
+build, and agentgateway v1.8.1.
+
 ## gateway-key-aliases
 
 Each key held to the aliases its entry lists ([the gateway document](../gateway.md#aliases)), on
@@ -1271,3 +1363,105 @@ Each row's return:
   It has no price for audio, whose two windows, of 281 audio and 76 text tokens each, come to
   $0.0060 at prices.azure.com's $10, $0.60, and $2.40 per 1M tokens of audio input, text input, and
   text output.
+
+## gateway-route-preference
+
+Both routes' fallbacks live on gb10-2 on 2026-12-09 from 15:51:48Z to 15:54:57Z: `frontier` with
+Azure unreachable answers from the agent row, and agent with its row stopped answers from Azure
+([the gateway document](../gateway.md#azures-own-errors)). **This is a functional check, not a load
+cell:** one request at a time, over a relay. The laptop was off the hosts' LAN: `tailscale ping
+gb10-2` answered via `DERP(iad)`, with "direct connection not established", before the check and
+after it. The relay adds to each latency below, and changes nothing else.
+
+The agent row on gb10-1 and the vision row on gb10-2 ran vLLM v0.35.0, as the branch's class
+profiles render them; gb10-2 had moved to it with `hosting engine update` just before. Both clones
+were at `eb6a07b`. On gb10-2, `hosting gateway render` at 15:51:48Z, then `hosting gateway up`,
+which recreated no container: Torii reloaded the config in place. `hosting gateway smoke` at
+15:51:57Z passed all 17 steps, and again at 15:54:52Z.
+
+The requests went from the laptop under the bulk key, from a script, `send.sh <name> <alias> <path>
+<body>`, which records the status, the time, the side and overflow headers, and the model:
+
+```sh
+printf 'Authorization: Bearer %s\n' "$(<bulk.key)" | curl -s --max-time 180 -H @- -H 'content-type: application/json' \
+  --data-binary @"$body" -D "out/$name.headers" -o "out/$name.body" -w '%{http_code} %{time_total}s' \
+  "http://gb10-2:3000/$alias/v1/$path"
+```
+
+Each body is "Say hi." with a bound of 16: `max_tokens` on chat, `max_output_tokens` on Responses.
+
+**Azure unreachable.** At 15:52:14Z the rendered `compose/torii/config.yaml`, which git ignores,
+had `frontier-azure`'s `hostOverride` replaced by `192.0.2.1:443`, an address reserved for
+documentation, which nothing answers; nothing committed changed, and `git status` in the clone
+listed nothing. Torii logged `loaded config` at 15:52:14.5Z. `hosting gateway render` at 15:52:51Z
+restored the committed render:
+
+```sh
+ssh gb10-2 'cd ~/ai-hosting/compose/torii && c=$(mktemp config.yaml.XXXXXX) &&
+  sed "/- name: frontier-azure/{n;s|hostOverride: .*|hostOverride: 192.0.2.1:443|}" config.yaml >"$c" &&
+  chmod 644 "$c" && mv "$c" config.yaml'
+```
+
+**The agent row stopped.** No other consumer's request was in the request log for the 15 minutes
+before, and the row had none in flight. A restart was armed on gb10-1 in case the check broke off,
+then disarmed once the row was back:
+
+```sh
+ssh gb10-1 "setsid nohup sh -c 'sleep 420; docker start vllm-agent' >/dev/null 2>&1 </dev/null &"
+ssh gb10-1 'docker stop vllm-agent'   # 15:53:12.9Z to 15:53:16.6Z
+ssh gb10-1 'docker start vllm-agent'  # 15:53:24.0Z; /health 200 at 15:54:31Z
+```
+
+In the order sent. Side and overflow are the reply's `x-gateway-side` and `x-gateway-overflow`;
+the attempt is the access log's `retry.attempt`, absent when the first attempt answered; the
+latency is curl's total; the tokens are prompt and completion:
+
+| Request | At | Status | Side | Overflow | Model | Attempt | Latency | Tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Both up** | | | | | | | | |
+| frontier, chat | 15:52:03Z | 200 | azure | | `gpt-5.2-2025-12-11` | | 1.26 s | 9, 5 |
+| frontier, Responses | 15:52:04Z | 200 | azure | | `gpt-5.2` | | 1.27 s | 9, 6 |
+| agent, chat | 15:52:05Z | 200 | local | | `agent` | | 0.58 s | 70, 16 |
+| **Azure unreachable** | | | | | | | | |
+| frontier, chat | 15:52:24Z | 200 | local | local | `agent` | 1 | 11.61 s | 70, 16 |
+| frontier, chat | 15:52:36Z | 200 | local | local | `agent` | | 0.59 s | 70, 16 |
+| frontier, Responses | 15:52:36Z | 200 | local | local | `agent` | | 0.62 s | 70, 16 |
+| **Committed render restored** | | | | | | | | |
+| frontier, chat | 15:52:57Z | 200 | azure | | `gpt-5.2-2025-12-11` | | 1.39 s | 9, 5 |
+| **Agent row stopped** | | | | | | | | |
+| agent, chat | 15:53:18Z | 200 | azure | azure | `gpt-oss-120b` | 2 | 0.95 s | 70, 16 |
+| agent, chat | 15:53:19Z | 200 | azure | azure | `gpt-oss-120b` | | 0.29 s | 70, 16 |
+| frontier, chat | 15:53:20Z | 200 | azure | | `gpt-5.2-2025-12-11` | | 1.43 s | 9, 5 |
+| **Agent row back** | | | | | | | | |
+| agent, chat | 15:54:35Z | 200 | local | | `agent` | | 0.90 s | 70, 16 |
+
+The request log's rows for the fallback requests, read from the stack's Postgres
+(`attributes_json`'s `route`, `http_status`, `side`, `overflow`, `retry.attempt`,
+`gen_ai.provider.name`, `gen_ai.response.model`, and `duration`):
+
+```text
+15:52:24.620 | default/frontier | 200 | local | local | 1 | custom | agent        | 11481ms
+15:52:36.255 | default/frontier | 200 | local | local |   | custom | agent        | 454ms
+15:52:36.898 | default/frontier | 200 | local | local |   | custom | agent        | 457ms
+15:53:18.993 | default/agent    | 200 | azure | azure | 2 | azure  | gpt-oss-120b | 832ms
+15:53:19.952 | default/agent    | 200 | azure | azure |   | azure  | gpt-oss-120b | 179ms
+```
+
+- **`frontier` falls back to the agent row when Azure can't be reached.** The request that met
+  the unreachable host was itself answered by the row, on the retry, 11.5 s in the gateway: the
+  connection's timeout, as [gateway-frontier](#gateway-frontier)'s mock gave 503 after 11 s before
+  the row stood behind it. The next requests, chat and Responses, went straight to the row, Azure
+  evicted, in under 0.5 s in the gateway. With the committed render back, Azure answered again.
+- **agent falls back to Azure when its row is stopped,** the first request on its third attempt,
+  after the row's two failed connections evicted it, as in
+  [gateway-overflow-v1.8.1](#gateway-overflow-v181); the next went to Azure directly. The first
+  request after the row's health came back was the row's.
+- **`frontier` is unaffected by a stopped agent row:** Azure answered, without `x-gateway-overflow`.
+- **The headers and the logs name the side.** Every reply from agent or `frontier` carried
+  `x-gateway-side`, and each second side's reply carried `x-gateway-overflow`: `local` from
+  `frontier`'s row, `azure` from agent's Azure. The access log and the request log both carry
+  `side` and `overflow`.
+- **No other consumer sent a request** from 15:35Z to the end. The stack was left on the committed
+  render, every alias answering the smoke, and the clones held no change.
+- **The spend was under $0.001:** the request log prices the window's `frontier` requests at
+  $0.00056 and agent's at $0.00004.

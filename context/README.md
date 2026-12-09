@@ -11,7 +11,9 @@ consumers that hold a key; Pi sessions and Claude Code subagents are planned con
 issued by the tasks that build them. ai-hosting is low-level infrastructure outside the five tiers,
 beside the harness repositories, and is the one hosting repository on each workstation.
 
-The layout holds on vLLM v0.34.0. The four rows ran together
+The layout holds on vLLM v0.34.0, the release its measurements ran on. The rows run v0.35.0,
+where each row's short level held ([vllm-v0.35.0](../docs/findings/gateway.md#vllm-v0350)), and
+`hosting profile stale` lists the full re-measurement each row owes. The four rows ran together
 ([layout](../docs/findings/vision.md#layout)): agent, audio, and embedding matched their rows alone
 within their hosts' run noise, and vision matched at 2, 4, and 8 streams; at 32 it decoded no
 slower, while the pages finished inside the second half read 3–4% under, past gb10-2's 1.5%. Each
@@ -22,8 +24,9 @@ tools/infer's, and docinfer's live tiers pass through the gateway under their ow
 ([client-tiers](../docs/findings/gateway.md#client-tiers)).
 
 A row is one vLLM container serving one model under its role's alias (`agent`, `vision`, `audio`,
-`embedding`); a host class is `gb10` or `strix-halo`. Torii's fifth alias, `frontier`, has no row:
-it is `gpt-5.2` on the overflow's Foundry account ([frontier](../docs/gateway.md#frontier)).
+`embedding`); a host class is `gb10` or `strix-halo`. Torii's fifth alias, `frontier`, has no row
+of its own: it is `gpt-5.2` on the overflow's Foundry account first, with the agent row behind it
+([frontier](../docs/gateway.md#frontier)).
 
 Each host serves one row, by [the placement rule](../docs/policy.md#placement); the gateway's config
 maps each row's alias to its host ([routes](../docs/gateway.md#routes)), and each row's port is in
@@ -60,11 +63,12 @@ planned capability's note also lists what is open at the plan of the task that b
 - **Runbooks** (built): one per host class, `classes/<class>/runbook.md`: the root steps, the
   suite's install, and each row's commands ([gb10](../classes/gb10/runbook.md),
   [strix-halo](../classes/strix-halo/runbook.md)).
-- **The bench** (built): GuideLLM and MTEB in mise's `bench` environment, with a GuideLLM
-  scenario for each purpose, the agent's among them, the cell runner `bench/cell.sh`, which runs
-  a scenario against one row a level at a time, and the BelebeleRetrieval runner, all run from the
-  laptop ([bench/README.md](../bench/README.md)). The scenarios and `levels.jq` derive from
-  spike-model-layout's `bench/` at `e64d9c4`.
+- **The bench** (built): GuideLLM and MTEB in mise's `bench` environment, with a GuideLLM scenario
+  for each purpose, the agent's among them, the cell runner `bench/cell.sh`, which runs a scenario
+  against one row a level at a time, the short level `bench/short.sh`, which validates a vLLM
+  release on a row, and the BelebeleRetrieval runner, all run from the laptop, or a level from a
+  container on another host ([bench/README.md](../bench/README.md)). The scenarios and `levels.jq`
+  derive from spike-model-layout's `bench/` at `e64d9c4`.
 - **Findings** (built): the measurements behind a row's settings, each cell with its command,
   time, figures, and tool versions, which the profile's reasons cite: the embedding row's in
   [docs/findings/embedding.md](../docs/findings/embedding.md), the audio row's in

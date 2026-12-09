@@ -16,6 +16,7 @@ fraction_reason = "The fraction's measurement, in its document."
 flags = ["--scheduling-policy", "priority", "--kv-cache-dtype", "bfloat16"]
 flags_reason = "Why the row sets its free flags."
 measured_vllm = "v0.33.0"
+validated_vllm = "v0.35.0"
 
 [rows.load]
 target = "4 requests"
@@ -45,6 +46,7 @@ fraction = 0.03
 fraction_reason = "The fraction's measurement, in its document."
 dims = 768
 measured_vllm = "v0.33.0"
+validated_vllm = "v0.33.0"
 
 [rows.load]
 target = "16 streams"

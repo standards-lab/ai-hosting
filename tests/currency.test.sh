@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tests for scripts/currency.sh's report of the mise tool pins, the gateway services' FROM pins, and
-# its HOLDS list, offline: mise, gh, curl, and crane are stubbed, over a project whose action, vLLM
-# release, and image pins are current.
+# Tests for scripts/currency.sh's report of the mise tool pins, the gateway services' FROM pins, the
+# bench client's image pin, and its HOLDS list, offline: mise, gh, curl, and crane are stubbed, over
+# a project whose action, vLLM release, and image pins are current.
 # shellcheck source=tests/lib.sh
 source "$(dirname "$0")/lib.sh"
 
@@ -15,6 +15,7 @@ fake_project() {
   printf 'FROM owner/image:v1@sha256:d\nRUN pip install package==1\n' \
     >"$project/images/audio/Dockerfile"
   service_image torii owner/gateway:v1.1.0 v1.0.0 v1.1.0 v1.2.0-rc.1 latest
+  client_image owner/python:3.15.3-slim 3.15.2-slim 3.15.3-slim 3.15.3 3.16.0a1-slim
   write_stub gh "echo v1"
   write_stub curl "echo '{\"digest\": \"sha256:d\", \"info\": {\"version\": \"1\"}}'"
 }
@@ -26,6 +27,14 @@ service_image() {
   printf 'FROM %s\n' "$base" >"$project/compose/$service/Dockerfile"
   printf '%s\n' "$@" >"$tmp/tags/${base%:*}"
   write_stub crane "cat '$tmp/tags/'\"\$2\""
+}
+
+client_image() {
+  local base=$1
+  shift
+  mkdir -p "$project/bench" "$(dirname "$tmp/tags/${base%:*}")"
+  printf 'BENCH_CLIENT_IMAGE=%s\n' "$base" >"$project/bench/client.env"
+  printf '%s\n' "$@" >"$tmp/tags/${base%:*}"
 }
 
 outdated_tools() {
@@ -124,6 +133,36 @@ test_a_held_service_image_passes() {
   run_currency
   assert_equal status "$status" 0
   assert_equal stdout "$out" "compose/postgres/Dockerfile: postgres 18.7-alpine -> 19.0-alpine held: $reason"
+}
+
+test_the_gateway_mock_image_behind_its_latest_tag_is_reported() {
+  fake_project
+  outdated_tools ""
+  mkdir -p "$project/tests/gateway-mocks"
+  printf 'FROM python:3.15.1-alpine\nCOPY mock.py /mock.py\n' \
+    >"$project/tests/gateway-mocks/Dockerfile"
+  printf '%s\n' 3.15.1-alpine 3.15.3-alpine 3.16.0a1-alpine 3.15.3 >"$tmp/tags/python"
+  run_currency
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" "tests/gateway-mocks/Dockerfile: python 3.15.1-alpine -> 3.15.3-alpine"
+}
+
+test_the_bench_client_image_behind_its_latest_tag_is_reported() {
+  fake_project
+  outdated_tools ""
+  client_image owner/python:3.15.2-slim 3.15.2-slim 3.15.3-slim 3.15.4 3.16.0a1-slim
+  run_currency
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" "bench/client.env: owner/python 3.15.2-slim -> 3.15.3-slim"
+}
+
+test_a_held_bench_client_image_passes() {
+  fake_project
+  outdated_tools "owner/python 3.15.2-slim: $reason"
+  client_image owner/python:3.15.2-slim 3.15.2-slim 3.15.3-slim
+  run_currency
+  assert_equal status "$status" 0
+  assert_equal stdout "$out" "bench/client.env: owner/python 3.15.2-slim -> 3.15.3-slim held: $reason"
 }
 
 test_a_service_image_with_no_tag_of_its_form_fails() {

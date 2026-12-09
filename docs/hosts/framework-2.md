@@ -34,6 +34,6 @@ its throughput peak, on vLLM v0.34.0 and kernel 7.2.15-4-omarchy, on requests a 
 ## Watch items
 
 - [A gfx1151 MIOpen find database in vLLM's ROCm image](../watch.md#a-gfx1151-miopen-find-database-in-vllms-rocm-image):
-  the host runs the same gfx1151 GPU and vLLM ROCm image as `framework`. The embedding row takes
-  no MIOpen setting, so the entry bears here on an engine move's ROCm image, not on the row's
-  settings.
+  adopted at vLLM v0.35.0. The host runs the same gfx1151 GPU and vLLM ROCm image as `framework`;
+  the embedding row takes no MIOpen setting, so the entry bore here on the ROCm image a move of the
+  pin brings ([the pin moves](../upgrades.md#the-pin-moves)), not on the row's settings.

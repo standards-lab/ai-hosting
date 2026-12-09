@@ -52,6 +52,7 @@ Each `[[rows]]` table is one vLLM container serving one model under its alias.
 | `flags` | no | Free flags: `vllm serve` arguments the schema doesn't type, one word an element, passed as given after the typed ones. | as given |
 | `flags_reason` | with `flags` | Why the row sets its free flags. | |
 | `measured_vllm` | yes | The vLLM release the row's measurements ran on, such as `v0.33.0`. The vLLM the row runs is the suite's image pin; a row whose release is older than the pin is one an upgrade re-measures. | |
+| `validated_vllm` | no | The vLLM release the row's short level last held on, such as `v0.35.0`, not older than `measured_vllm` ([bench/README.md](../bench/README.md#the-short-level)). `measured_vllm` keeps the release of the row's last full measurement, and `hosting profile stale` lists both. | |
 | `load` | yes | The row's load target, a table. | |
 | `source` | yes | The served checkpoint's source: its publisher, origin, and licence, a table. | |
 | `sampling` | no | A sampling override, a table. | `--override-generation-config` |
@@ -103,6 +104,7 @@ reads a profile validates it first. It reports every error at once, one line eac
 
 - a key this document doesn't define, in any table;
 - a required key that is absent, or a value of the wrong kind;
+- a `validated_vllm` older than the row's `measured_vllm`;
 - an alias outside the four;
 - an alias, port, or container that an earlier row already has;
 - a fraction over 1;

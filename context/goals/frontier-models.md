@@ -9,16 +9,15 @@
 1. [x] foundry-account
 2. [x] torii-frontier
 3. [x] post-quantum-rekey
-4. [ ] route-preference
+4. [x] route-preference
 
 ## Decisions
 
-- post-quantum-rekey: the architect settled what `route-preference` builds, as aligned for another
-  platform that uses agentgateway. `agent` is local first and falls back to Azure, as today. `frontier`
-  is Azure first and falls back to local. A runtime setting adjusts the active route.
 - post-quantum-rekey: the old age identity is gone from the laptop and gb10-2, and the architect
   replaced every copy of the old backup with the new one, so nothing the old keys protected can be
   decrypted. The goal may sync after `route-preference`.
+- route-preference: kept the gfx1151 watch entry in `docs/watch.md` as adopted, though the
+  register deletes an entry whose state is final once the project has acted on it.
 
 ## Pending edits
 
@@ -36,3 +35,15 @@
   upgrade` moves the mise pins before the Go modules, as architecture's `rolling-currency.md` says, and
   also moves the workflows' action pins and the `compose/*/Dockerfile` pins, which `mise run currency`
   reports and `upgrade` leaves. capstone-mikoshi's `scripts/currency.sh upgrade` does both.
+- standards-lab · context/ai-hosting.md, "The gateway" and "Overflow to Azure AI Foundry": frontier
+  is Azure first and falls back to the agent row on Azure's no reply, 5xx, 429, 401 or 403; a
+  consumer picks local-first or Azure-first by alias, `agent` or `frontier`; every agent and
+  frontier reply carries `x-gateway-side`, and frontier's local replies carry `x-gateway-overflow:
+  local`. "The layout": its first paragraph's "overflow to Azure is the only fallback" gains
+  frontier's fallback to the agent row, and the table reads the profiles' measurements on vLLM
+  v0.34.0 while the rows run v0.35.0, each validated there by its short level
+  (`docs/findings/gateway.md#vllm-v0350`). "What `ai-hosting` holds": the upgrade convention moves
+  the vLLM pin to each release, validated by `hosting gateway smoke` and each row's short level,
+  and owes full re-measurement without holding the pin (`docs/upgrades.md#the-pin-moves`).
+- architecture · principles/rolling-currency.md, "A held pin": add that a pin is never held for
+  want of a measurement, and that the release it was measured on is recorded instead.

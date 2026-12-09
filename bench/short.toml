@@ -1,0 +1,25 @@
+# Each row's short level, by alias: the scenario bench/short.sh runs one level of at the row's load
+# target, the levels.jq purpose that reads it, its duration in seconds, and the rows a level of a
+# JSON scenario takes. See bench/README.md.
+
+[agent]
+purpose = "agent"
+scenario = "bench/agent-sessions.yaml"
+seconds = 300
+
+[vision]
+purpose = "vision"
+scenario = "bench/vision-dense.yaml"
+seconds = 570
+rows = 280
+
+[audio]
+purpose = "audio"
+scenario = "bench/audio-real-30s.yaml"
+seconds = 300
+rows = 900
+
+[embedding]
+purpose = "embed"
+scenario = "bench/embedding-target.yaml"
+seconds = 300

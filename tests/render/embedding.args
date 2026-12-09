@@ -27,7 +27,7 @@ HF_HUB_CACHE=/srv/models
 HOME=/home/vllm
 --env
 USER=operator
-vllm/vllm-openai-rocm:v0.34.0
+vllm/vllm-openai-rocm:v0.35.0
 intfloat/multilingual-e5-large
 --host
 0.0.0.0

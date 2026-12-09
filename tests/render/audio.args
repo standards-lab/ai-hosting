@@ -27,7 +27,7 @@ HF_HUB_CACHE=/srv/models
 HOME=/home/vllm
 --env
 USER=operator
-ai-hosting/vllm-openai-rocm-audio:v0.34.0
+ai-hosting/vllm-openai-rocm-audio:v0.35.0
 google/gemma-4-E4B-it
 --host
 0.0.0.0

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Tests for the hosting gateway group (bin/hosting-gateway-*, lib/gateway.sh), run on a copy of the
 # clone's compose project and class profiles, with docker, fnox, and tailscale stubbed to log their
-# calls, docker answering from a fake stack and validating every config: each verb refuses a host
-# that isn't gb10 before any docker call, render puts the config and the addresses in place only
-# once both are good and commits no address, up keeps the Foundry key off every command line and
-# out of compose's environment, and down, reset, and status act on the stack as they say.
+# calls, docker answering from a fake stack and validating every config, and curl answering as
+# Torii: each verb refuses a host that isn't gb10 before any docker call, render puts the config
+# and the addresses in place only once both are good and commits no address, up keeps the Foundry
+# key off every command line and out of compose's environment, down, reset, and status act on the
+# stack as they say, and smoke names each failing step and keeps the bulk key off every command
+# line and out of its output.
 # shellcheck source=tests/lib.sh
 source "$(dirname "$0")/lib.sh"
 # shellcheck source=lib/hosting.sh
@@ -12,12 +14,13 @@ source "$repo/lib/hosting.sh"
 
 foundry_key=fixture-foundry-key
 foundry_account=fixture-account
+bulk_key=fixture-bulk-key
 
 # Readies a gb10 host named gb10-2 holding a copy of the compose project, with docker, fnox, and
 # tailscale stubbed: tailscale gives this host 192.0.2.10 and each other row host its own address,
-# and fails for any host HOSTING_TEST_OFFLINE names; fnox gives the fixture key and account; docker
-# compose answers ps from the fake stack, and docker run, the validation, fails when
-# HOSTING_TEST_INVALID is set.
+# and fails for any host HOSTING_TEST_OFFLINE names; fnox gives the fixture Foundry key and account
+# and the fixture bulk key; docker compose answers ps from the fake stack and exec from the fake
+# request log and Mimir, and docker run, the validation, fails when HOSTING_TEST_INVALID is set.
 ready_host() {
   cp -R "$repo/compose.yml" "$repo/compose" "$clone/"
   rm -f "$clone/compose/torii/config.yaml"
@@ -30,7 +33,11 @@ ready_host() {
 case $1 in
   compose)
     [[ " $* " != *" up "* ]] || env >"$HOSTING_TEST_DOCKER/up-env"
-    if [[ $* == *"ps --all --quiet torii" ]]; then
+    if [[ $* == *" exec -T postgres psql "* ]]; then
+      cat "$HOSTING_TEST_DOCKER/log"
+    elif [[ $* == *" exec -T grafana curl "* ]]; then
+      cat "$HOSTING_TEST_DOCKER/mimir"
+    elif [[ $* == *"ps --all --quiet torii" ]]; then
       cat "$HOSTING_TEST_DOCKER/id" 2>/dev/null || true
     elif [[ $* == *"ps --all --format"* ]]; then
       cat "$HOSTING_TEST_DOCKER/ps" 2>/dev/null || true
@@ -64,6 +71,7 @@ EOF
 case \${4:-} in
   AZURE_FOUNDRY_KEY) echo $foundry_key ;;
   AZURE_FOUNDRY_ACCOUNT) echo $foundry_account ;;
+  AI_GATEWAY_TOKEN) echo $bulk_key ;;
   *) exit 1 ;;
 esac
 EOF
@@ -112,7 +120,7 @@ test_every_verb_refuses_a_host_that_isnt_gb10_before_docker() {
   local verb
   ready_host
   rendered
-  for verb in render validate up down reset status; do
+  for verb in render validate up down reset status smoke; do
     HOSTING_CLASS=strix-halo run_hosting gateway "$verb"
     assert_equal "$verb status" "$status" 1
     assert_equal "$verb stderr" "$err" \
@@ -297,6 +305,133 @@ test_status_fails_on_a_stopped_service_or_no_stack() {
   assert_equal "empty status" "$status" 1
   assert_equal "empty stdout" "$out" "the gateway's stack has no container; hosting gateway up\
  starts it"
+}
+
+# Readies a host for the smoke: ready_host, with the bulk key's hash in place of ai-hosting's in
+# the key list, the config rendered, the stack running, the request log holding a 200 for each
+# alias, Mimir holding up at 1 for Torii's stats port, and the stub call log emptied; curl answers
+# as Torii, 503 with an error for any alias named in $HOSTING_TEST_DOCKER/down, and logs the
+# headers it reads from its standard input.
+smoke_host() {
+  local hash alias
+  ready_host
+  hash=$(printf '%s' "$bulk_key" | sha256sum | cut -d ' ' -f 1)
+  sed -i "/^consumer = \"ai-hosting\"/,/^sha256/ s/^sha256 = .*/sha256 = \"$hash\"/" \
+    "$clone/compose/torii/keys.toml"
+  run_hosting gateway render
+  assert_equal "render status" "$status" 0
+  stack 1 torii gateway-torii-1 running "Up 2 hours"
+  for alias in agent vision audio embedding frontier; do
+    echo "default/$alias 200" >>"$HOSTING_TEST_DOCKER/log"
+  done
+  echo '{"data": {"result": [{"metric": {"instance": "torii:15020"}, "value": [0, "1"]}]}}' \
+    >"$HOSTING_TEST_DOCKER/mimir"
+  write_stub curl "$(
+    cat <<'EOF'
+cat >>"$HOSTING_TEST_DOCKER/curl-headers"
+while (($#)); do
+  [[ $1 == --output ]] && output=$2
+  url=$1
+  shift
+done
+path=${url#http://*/}
+alias=${path%%/*}
+if grep -qx "$alias" "$HOSTING_TEST_DOCKER/down" 2>/dev/null; then
+  echo '{"error": {"message": "the row is down"}}' >"$output"
+  printf 503
+elif [[ $path == */models ]]; then
+  echo "{\"data\": [{\"id\": \"$alias\"}]}" >"$output"
+  printf 200
+else
+  echo '{}' >"$output"
+  printf 200
+fi
+EOF
+  )"
+  rm -f "$tmp/calls"
+}
+
+test_smoke_passes_every_step_on_a_running_stack() {
+  local alias
+  smoke_host
+  run_hosting gateway smoke
+  assert_equal status "$status" 0
+  assert_equal stderr "$err" ""
+  assert_equal "steps" "$(wc -l <<<"$out")" 17
+  assert_equal "failures" "$(grep -c '^FAIL' <<<"$out")" 0
+  assert_contains stdout "$out" "pass  status: every container is running"
+  for alias in agent vision audio frontier; do
+    assert_contains stdout "$out" "pass  $alias /models: 200, listing $alias"
+    assert_contains stdout "$out" "pass  $alias request: 200 on /v1/chat/completions"
+    assert_contains stdout "$out" "pass  $alias request log: logged under ai-hosting, 200"
+  done
+  assert_contains stdout "$out" "pass  embedding request: 200 on /v1/embeddings"
+  assert_contains stdout "$out" "pass  scrape: Mimir holds up at 1 for torii:15020"
+  assert_contains curl "$(calls | grep '^curl')" \
+    '"messages":[{"role":"user","content":"ping"}],"max_tokens":16} http://192.0.2.10:3000/frontier/v1/chat/completions'
+  assert_contains curl "$(calls | grep '^curl')" \
+    '"max_tokens":1} http://192.0.2.10:3000/agent/v1/chat/completions'
+  assert_contains curl "$(calls | grep '^curl')" \
+    '--data {"model":"embedding","input":"ping"} http://192.0.2.10:3000/embedding/v1/embeddings'
+  assert_contains headers "$(<"$HOSTING_TEST_DOCKER/curl-headers")" \
+    "Authorization: Bearer $bulk_key"
+  assert_contains log "$(calls)" "WHERE agentgateway_user = 'ai-hosting' AND started_at >= '"
+  [[ $(calls) != *"$bulk_key"* ]] || fail "the key is on a command line"
+  [[ $out$err != *"$bulk_key"* ]] || fail "smoke printed the key"
+}
+
+test_smoke_names_a_failing_alias_and_exits_nonzero() {
+  smoke_host
+  echo vision >"$HOSTING_TEST_DOCKER/down"
+  sed -i 's|^default/vision 200$|default/vision 503|' "$HOSTING_TEST_DOCKER/log"
+  run_hosting gateway smoke
+  assert_equal status "$status" 1
+  assert_equal failures "$(grep '^FAIL' <<<"$out")" \
+    "FAIL  vision /models: answered 503
+FAIL  vision request: answered 503 on /v1/chat/completions: the row is down
+FAIL  vision request log: logged under ai-hosting with 503, no 200"
+  assert_contains stdout "$out" "pass  agent request: 200 on /v1/chat/completions"
+}
+
+test_smoke_fails_the_scrape_and_status_steps() {
+  smoke_host
+  echo '{"data": {"result": [{"metric": {"instance": "torii:15020"}, "value": [0, "0"]}]}}' \
+    >"$HOSTING_TEST_DOCKER/mimir"
+  sed -i 's/running\tUp 2 hours$/exited\tExited (1)/' "$HOSTING_TEST_DOCKER/ps"
+  run_hosting gateway smoke
+  assert_equal status "$status" 1
+  assert_equal failures "$(grep '^FAIL' <<<"$out")" "FAIL  status: a container isn't running or\
+ Torii is stranded; hosting gateway status shows which
+FAIL  scrape: Mimir holds no up at 1 for torii:15020"
+}
+
+test_smoke_refuses_without_the_bulk_key_before_any_request() {
+  smoke_host
+  write_stub fnox 'exit 1'
+  run_hosting gateway smoke
+  assert_equal status "$status" 1
+  assert_equal stdout "$out" ""
+  assert_contains stderr "$err" "hosting: fnox gives no AI_GATEWAY_TOKEN from $clone/fnox.toml"
+  assert_equal calls "$(calls | grep -v '^fnox')" ""
+}
+
+test_smoke_refuses_a_key_the_config_holds_no_entry_for() {
+  smoke_host
+  write_stub fnox 'echo another-key'
+  run_hosting gateway smoke
+  assert_equal status "$status" 1
+  assert_equal stderr "$err" "hosting: the rendered config holds no key for AI_GATEWAY_TOKEN,\
+ the bulk key fnox gives"
+  assert_equal calls "$(calls | grep -v '^fnox')" ""
+}
+
+test_smoke_refuses_without_a_rendered_config() {
+  ready_host
+  run_hosting gateway smoke
+  assert_equal status "$status" 1
+  assert_equal stderr "$err" "hosting: $clone/compose/torii/config.yaml is missing;\
+ hosting gateway render writes it"
+  assert_equal calls "$(calls)" ""
 }
 
 run_tests

@@ -1,0 +1,219 @@
+{
+  "metadata": {
+    "version": 2,
+    "guidellm_version": "0.9.0"
+  },
+  "conclusions": [],
+  "benchmarks": [
+    {
+      "type_": "generative_benchmark",
+      "config": {
+        "strategy": {
+          "type_": "concurrent",
+          "worker_count": 2,
+          "max_concurrency": 2,
+          "prefetch": 0,
+          "streams": 2,
+          "rampup_duration": 0.0
+        }
+      },
+      "start_time": 1796818307.7931535,
+      "end_time": 1796818311.7931535,
+      "duration": 4.0,
+      "scheduler_state": {
+        "start_scheduling_time": 1796818307.7918265,
+        "end_scheduling_time": 1796818311.8010223,
+        "start_requests_time": 1796818307.7931535,
+        "end_requests_time": 1796818311.8010259
+      },
+      "metrics": {
+        "request_totals": {
+          "successful": 32,
+          "errored": 0,
+          "incomplete": 2,
+          "total": 34
+        },
+        "requests_per_second": {
+          "successful": {
+            "count": 32,
+            "mean": 8.0,
+            "median": 8.116337347345933
+          }
+        },
+        "prompt_tokens_per_second": {
+          "successful": {
+            "count": 3428,
+            "mean": 857.0,
+            "median": 870.263485199585
+          }
+        },
+        "output_tokens_per_second": {
+          "successful": {
+            "count": 640,
+            "mean": 160.0,
+            "median": 197.04519402424128
+          }
+        },
+        "time_to_first_token_ms": {
+          "successful": {
+            "count": 32,
+            "mean": 52.83048748970032,
+            "median": 52.06108093261719
+          }
+        },
+        "inter_token_latency_ms": {
+          "successful": {
+            "count": 608,
+            "mean": 10.133902885411914,
+            "median": 10.123340707076224
+          }
+        }
+      },
+      "requests": {
+        "successful": [
+          {
+            "request_id": "326b9302-443f-4aac-9d19-13501ddc9300",
+            "request_start_time": 1796818307.7931535,
+            "request_end_time": 1796818308.0491009,
+            "input_metrics": {
+              "text_tokens": 105,
+              "audio_seconds": null
+            }
+          },
+          {
+            "request_id": "8513e990-3895-4ff4-ac3c-f095530015db",
+            "request_start_time": 1796818309.0327406,
+            "request_end_time": 1796818309.2823286,
+            "input_metrics": {
+              "text_tokens": 108,
+              "audio_seconds": null
+            }
+          },
+          {
+            "request_id": "84d8361c-5d0a-49d3-878c-982b7f926f51",
+            "request_start_time": 1796818310.272889,
+            "request_end_time": 1796818310.5156941,
+            "input_metrics": {
+              "text_tokens": 107,
+              "audio_seconds": null
+            }
+          },
+          {
+            "request_id": "c347ec6e-3943-43f6-8a5f-005df3c1b0a0",
+            "request_start_time": 1796818311.5069046,
+            "request_end_time": 1796818311.7500854,
+            "input_metrics": {
+              "text_tokens": 108,
+              "audio_seconds": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type_": "generative_benchmark",
+      "config": {
+        "strategy": {
+          "type_": "concurrent",
+          "worker_count": 4,
+          "max_concurrency": 4,
+          "prefetch": 0,
+          "streams": 4,
+          "rampup_duration": 0.0
+        }
+      },
+      "start_time": 1796818317.007547,
+      "end_time": 1796818321.007547,
+      "duration": 4.0,
+      "scheduler_state": {
+        "start_scheduling_time": 1796818317.0061266,
+        "end_scheduling_time": 1796818321.0142512,
+        "start_requests_time": 1796818317.007547,
+        "end_requests_time": 1796818321.0142539
+      },
+      "metrics": {
+        "request_totals": {
+          "successful": 64,
+          "errored": 0,
+          "incomplete": 4,
+          "total": 68
+        },
+        "requests_per_second": {
+          "successful": {
+            "count": 64,
+            "mean": 16.0,
+            "median": 8.234685263062829
+          }
+        },
+        "prompt_tokens_per_second": {
+          "successful": {
+            "count": 6818,
+            "mean": 1704.5,
+            "median": 881.1737667228223
+          }
+        },
+        "output_tokens_per_second": {
+          "successful": {
+            "count": 1280,
+            "mean": 320.0,
+            "median": 275.70525208703083
+          }
+        },
+        "time_to_first_token_ms": {
+          "successful": {
+            "count": 64,
+            "mean": 52.63881757855415,
+            "median": 52.2921085357666
+          }
+        },
+        "inter_token_latency_ms": {
+          "successful": {
+            "count": 1216,
+            "mean": 10.143022003926726,
+            "median": 10.136252955386514
+          }
+        }
+      },
+      "requests": {
+        "successful": [
+          {
+            "request_id": "a0f04454-b5ab-4dc3-be84-269d0ba9278f",
+            "request_start_time": 1796818317.0083332,
+            "request_end_time": 1796818317.254336,
+            "input_metrics": {
+              "text_tokens": 105,
+              "audio_seconds": null
+            }
+          },
+          {
+            "request_id": "3fea03dd-0427-48d1-ac8a-be72fb61b0bd",
+            "request_start_time": 1796818318.2487943,
+            "request_end_time": 1796818318.4946725,
+            "input_metrics": {
+              "text_tokens": 106,
+              "audio_seconds": null
+            }
+          },
+          {
+            "request_id": "a740034d-1114-43b0-b416-7555f720cc3e",
+            "request_start_time": 1796818319.4881485,
+            "request_end_time": 1796818319.7316332,
+            "input_metrics": {
+              "text_tokens": 107,
+              "audio_seconds": null
+            }
+          },
+          {
+            "request_id": "98cf8c3d-622b-4086-80fd-c8043b7bd389",
+            "request_start_time": 1796818320.719769,
+            "request_end_time": 1796818320.9644935,
+            "input_metrics": {
+              "text_tokens": 107,
+              "audio_seconds": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

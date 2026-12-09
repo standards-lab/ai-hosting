@@ -21,7 +21,7 @@ go-web-service's at `2e31ca4`.
 | Loki and Mimir, the Collector's `prometheus/self` receiver, and their Grafana datasources | go-web-service's `compose/observability.yml`, `compose/loki/`, `compose/mimir/`, `compose/otel-collector/` |
 | The `gateway` group: `lib/gateway.sh`, `lib/gateway.jq`, `bin/hosting-gateway-*` | `scripts/agentgateway-deploy.sh`, `gateway/compose.sh` |
 | The `key` group: `lib/key.sh`, `bin/hosting-key-*` | `scripts/agentgateway-deploy.sh`'s key generation |
-| Currency's `FROM` rule over every `compose/*/Dockerfile`, with `crane` pinned | `scripts/currency.sh:28-49`, `mise.toml:8-9` |
+| Currency's `FROM` rule over every `compose/*/Dockerfile`, with `crane` pinned; ai-hosting also applies it to `tests/gateway-mocks/Dockerfile` and to the bench client's image in `bench/client.env` | `scripts/currency.sh:28-49`, `mise.toml:8-9` |
 | The watch register, `docs/watch.md`, and its check, `scripts/watch.sh` (`mise run watch`) | `docs/watch.md`, `scripts/watch.sh` |
 | The gateway document, `docs/gateway.md` | `docs/gateway.md`, rewritten |
 | Each row's go-ai profile, `go-ai/<alias>.json`, and its evidence ([go-ai/README.md](../go-ai/README.md)) | |

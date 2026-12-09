@@ -29,10 +29,13 @@ A row whose running arguments differ from the command `hosting profile render` g
 ## 3. The items
 
 Each item names what was read, cited, and takes one verdict, by
-[the convention](../../../docs/upgrades.md#when-survey-runs). An engine move, a settings change,
-and a candidate model are never take: each is
-[what a measure takes](../../../docs/upgrades.md#what-triggers-a-measure). A take names its
-rollback; one with none is hold.
+[the convention](../../../docs/upgrades.md#when-survey-runs). A settings change and a candidate
+model are never take: each is
+[what a measure takes](../../../docs/upgrades.md#what-triggers-a-measure). An engine release and a
+republished image digest are take unless [the pin's rule](../../../docs/upgrades.md#the-pin-moves)
+holds them, and never wait on a measurement. A take names its rollback; one with none is hold. An
+engine release's or image digest's take also names its validation: `hosting gateway smoke`, each
+row's short level through `bench/short.sh`, and the configuration review item 4 reads.
 
 1. **The host's debt**, from the probe: each pending package and firmware update, with the
    distribution's notes for it ([sources.md](sources.md#distribution-packages)), grouped by
@@ -64,8 +67,11 @@ rollback; one with none is hold.
    `gh release list --repo vllm-project/vllm` lists ([sources.md](sources.md#vllm)); when it is
    the pin, the engine is skip, "pin is latest". For each release past the pin, read its notes for
    the host's class (CUDA on gb10, ROCm on strix-halo), whether an image is published for the
-   class, and any watch entry it moves. One release past the pin with an image and no reported
-   regression for the class is verify; one blocked by a named watch entry or fix is hold.
+   class, and any watch entry it moves. The latest release with an image for the class is take,
+   with the pin as its rollback, unless the notes of a release past the pin name a breaking change
+   for a row (a flag, parser, or runner the row uses, removed or renamed) or a watch entry
+   ([the register](../../../docs/watch.md)) blocks it; each of those is hold, naming the change
+   and the row, or the entry. A release with no image for the class is hold, "no image".
 3. **The rows' images.** Currency checks only the images the suite builds; a row running a stock
    image, `vllm/vllm-openai` or `vllm/vllm-openai-rocm`, is read here. Compare the digest the
    probe's `image created … digests` line gives with the registry tag's:
@@ -74,15 +80,17 @@ rollback; one with none is hold.
    curl -s https://hub.docker.com/v2/repositories/<repository>/tags/<tag> | jq -r .digest
    ```
 
-   The same digest is skip, "image current". A different one is hold, "tag republished", with
-   both digests: `hosting engine update` would pull the new image, an engine change no measure
-   has read.
+   The same digest is skip, "image current". A different one is take, "tag republished", with
+   both digests, the running one as its rollback: `hosting engine update` pulls the new image,
+   validated as the engine's take is. A watch entry that blocks the new image makes it hold.
 4. **The rows' settings.** For each row the host serves, read every release after the row's
-   `measured_vllm` through the latest for each flag in its profile row, and for the defaults its
-   other settings rest on: a flag renamed, deprecated, or re-defaulted, or a new option for the
-   row's model. Run `bin/hosting profile stale`: a listed row is due re-measurement on the pin,
-   which is verify ([the convention](../../../docs/upgrades.md#what-triggers-a-measure)). A
-   finding a row's reason leaves owed, or a value a watch entry's parity frees, is verify too.
+   `measured_vllm` through the latest as
+   [the configuration review](../../../docs/upgrades.md#the-pin-moves) reads them, for the row's
+   flags and, on the gateway's host, the gateway's config. Run `bin/hosting profile stale`: a
+   listed row is due re-measurement on the pin, which is verify
+   ([the convention](../../../docs/upgrades.md#what-triggers-a-measure)) and never holds the
+   engine. A finding a row's reason leaves owed, or a value a watch entry's parity frees, is verify
+   too.
 5. **The watch.** From `mise run watch`: each entry the descriptor names, or that bears on the
    row's engine, model, or image, with its upstream beside its recorded value. An entry that reads
    as recorded is skip. One that differs is a proposal to update the register, and its action,
@@ -152,8 +160,8 @@ What differs from the last report's probe and items, or "first report".
 One line an item: **<verdict>**: <item>: <what was read, with its source and read time>.
 
 ## Needs measurement
-Each verify item, as the measure pass it calls for: an engine move to <release>, a settings
-check of <alias> <flag>, or a candidate screen of <model> for <alias>.
+Each verify item, as the measure pass it calls for: a re-measurement of <alias> on <release>, a
+settings check of <alias> <flag>, or a candidate screen of <model> for <alias>.
 
 ## Proposed changes
 Each change to a descriptor, the policy, the watch register, or a profile, one at a time, with

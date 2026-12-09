@@ -1,0 +1,2 @@
+rows[0].validated_vllm: required, a vLLM release such as v0.33.0
+rows[1].validated_vllm: required, a vLLM release such as v0.33.0

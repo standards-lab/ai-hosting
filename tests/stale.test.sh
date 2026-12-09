@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Tests for hosting profile stale (hosting_profile_stale and hosting_release_older in
 # lib/profile.sh), on the clone's copy of each class profile and of lib/vllm.env, each test setting
-# the pin and the rows' measured releases it reads: it lists the rows
-# measured on a release older than the pin, compares releases number by number, exits 0 whether it
-# lists any or none, and refuses bad arguments and an invalid profile before listing anything.
+# the pin and the rows' measured releases it reads, with no row validated: it lists the rows
+# measured on a release older than the pin, each with its validated_vllm, compares releases number
+# by number, exits 0 whether it lists any or none, and refuses bad arguments and an invalid profile
+# before listing anything.
 # shellcheck source=tests/lib.sh
 source "$(dirname "$0")/lib.sh"
 # shellcheck source=lib/hosting.sh
@@ -14,6 +15,11 @@ set_measured() {
     "$clone/classes/$1/profile.toml"
 }
 
+set_validated() {
+  hosting_yq -p toml -o toml -i "(.rows[] | select(.alias == \"$2\")).validated_vllm = \"$3\"" \
+    "$clone/classes/$1/profile.toml"
+}
+
 set_pin() {
   sed -i "s/^VLLM_RELEASE=.*/VLLM_RELEASE=$1/" "$clone/lib/vllm.env"
 }
@@ -21,24 +27,35 @@ set_pin() {
 measure_every_row_on() {
   local class
   for class in gb10 strix-halo; do
-    hosting_yq -p toml -o toml -i ".rows[].measured_vllm = \"$1\"" \
+    hosting_yq -p toml -o toml -i ".rows[].measured_vllm = \"$1\" | del(.rows[].validated_vllm)" \
       "$clone/classes/$class/profile.toml"
   done
 }
 
 measure_gb10_one_release_behind() {
-  set_pin v0.34.0
-  measure_every_row_on v0.34.0
-  set_measured gb10 agent v0.33.0
-  set_measured gb10 vision v0.33.0
+  set_pin v0.35.0
+  measure_every_row_on v0.35.0
+  set_measured gb10 agent v0.34.0
+  set_measured gb10 vision v0.34.0
 }
 
 test_the_rows_measured_before_the_pin_are_listed() {
   measure_gb10_one_release_behind
   run_hosting profile stale
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "gb10 agent: measured on v0.33.0, the pin is v0.34.0
-gb10 vision: measured on v0.33.0, the pin is v0.34.0"
+  assert_equal stdout "$out" "gb10 agent: measured on v0.34.0, validated on none, the pin is v0.35.0
+gb10 vision: measured on v0.34.0, validated on none, the pin is v0.35.0"
+  assert_equal stderr "$err" ""
+}
+
+test_each_listed_row_shows_the_release_its_short_level_validated() {
+  measure_gb10_one_release_behind
+  set_validated gb10 agent v0.35.0
+  set_validated strix-halo audio v0.35.0
+  run_hosting profile stale
+  assert_equal status "$status" 0
+  assert_equal stdout "$out" "gb10 agent: measured on v0.34.0, validated on v0.35.0, the pin is v0.35.0
+gb10 vision: measured on v0.34.0, validated on none, the pin is v0.35.0"
   assert_equal stderr "$err" ""
 }
 
@@ -49,13 +66,13 @@ test_a_class_given_lists_only_its_rows() {
   assert_equal stdout "$out" ""
   run_hosting profile stale gb10
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "gb10 agent: measured on v0.33.0, the pin is v0.34.0
-gb10 vision: measured on v0.33.0, the pin is v0.34.0"
+  assert_equal stdout "$out" "gb10 agent: measured on v0.34.0, validated on none, the pin is v0.35.0
+gb10 vision: measured on v0.34.0, validated on none, the pin is v0.35.0"
 }
 
 test_every_row_current_lists_none_and_exits_0() {
-  set_pin v0.34.0
-  measure_every_row_on v0.34.0
+  set_pin v0.35.0
+  measure_every_row_on v0.35.0
   run_hosting profile stale
   assert_equal status "$status" 0
   assert_equal stdout "$out" ""
@@ -63,8 +80,8 @@ test_every_row_current_lists_none_and_exits_0() {
 }
 
 test_a_row_measured_after_the_pin_is_not_listed() {
-  set_pin v0.34.0
-  measure_every_row_on v0.35.0
+  set_pin v0.35.0
+  measure_every_row_on v0.36.0
   run_hosting profile stale
   assert_equal status "$status" 0
   assert_equal stdout "$out" ""
@@ -78,8 +95,8 @@ test_releases_compare_by_number_not_by_text() {
   set_measured strix-halo embedding v0.33.0
   run_hosting profile stale
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "gb10 agent: measured on v0.9.0, the pin is v0.10.0
-strix-halo audio: measured on v0.9.12, the pin is v0.10.0"
+  assert_equal stdout "$out" "gb10 agent: measured on v0.9.0, validated on none, the pin is v0.10.0
+strix-halo audio: measured on v0.9.12, validated on none, the pin is v0.10.0"
 }
 
 test_release_older_compares_each_number() {
@@ -133,8 +150,8 @@ test_the_host_class_is_not_probed() {
   measure_gb10_one_release_behind
   HOSTING_CLASS=gb20 run_hosting profile stale
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "gb10 agent: measured on v0.33.0, the pin is v0.34.0
-gb10 vision: measured on v0.33.0, the pin is v0.34.0"
+  assert_equal stdout "$out" "gb10 agent: measured on v0.34.0, validated on none, the pin is v0.35.0
+gb10 vision: measured on v0.34.0, validated on none, the pin is v0.35.0"
 }
 
 run_tests

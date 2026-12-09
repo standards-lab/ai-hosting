@@ -1,4 +1,4 @@
-# Per-level figures from GuideLLM 0.8.1 result JSON, one table a file, judged by the purpose's
+# Per-level figures from GuideLLM 0.9.0 result JSON, one table a file, judged by the purpose's
 # floor: agent an inter-token latency median of at most 100 ms, vision a request latency median of
 # at most 10 s, audio an RTFx median of at least 5, embed a mean of at least 4,300 prompt tok/s.
 # A level's second-half rate counts the requests that finished in its second half, over that half,

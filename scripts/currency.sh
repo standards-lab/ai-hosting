@@ -3,9 +3,10 @@
 # every GitHub Actions pin that trails its latest release, the vLLM release in lib/vllm.env, each
 # image the suite builds (images/*/Dockerfile): its base image's tag and digest against the vLLM
 # release's, and its Python packages' pins against PyPI's latest, and each gateway service's image
-# (compose/*/Dockerfile): its FROM tag against the highest release tag crane lists with the same
-# `v` prefix and variant suffix, one line each. A pin the HOLDS list names, one
-# `<item> <pin>: <reason>` line each in mise.toml's [env], is reported as held with its
+# (compose/*/Dockerfile) and the gateway mock harness's (tests/gateway-mocks/Dockerfile): its FROM
+# tag against the highest release tag crane lists with the same `v` prefix and variant suffix, and
+# the bench client's image in bench/client.env the same way, one line each. A pin the HOLDS list
+# names, one `<item> <pin>: <reason>` line each in mise.toml's [env], is reported as held with its
 # reason. It exits non-zero when it reports any pin that isn't held. It reads the network and
 # writes nothing.
 # See architecture/principles/rolling-currency.md
@@ -101,7 +102,7 @@ latest_release_tag() {
 
 report_outdated_service_images() {
   local dockerfile base image pin latest
-  for dockerfile in compose/*/Dockerfile; do
+  for dockerfile in compose/*/Dockerfile tests/gateway-mocks/Dockerfile; do
     [ -e "$dockerfile" ] || continue
     base=$(sed -n 's/^FROM  *\([^ ]*\).*/\1/p' "$dockerfile" | head -n 1)
     image=${base%:*}
@@ -116,6 +117,23 @@ report_outdated_service_images() {
   done
 }
 
+report_outdated_bench_client() {
+  local image pin latest
+  image=$(
+    # shellcheck source=bench/client.env
+    source bench/client.env && echo "$BENCH_CLIENT_IMAGE"
+  )
+  pin=${image##*:}
+  image=${image%:*}
+  latest=$(latest_release_tag "$image" "$pin")
+  if [ -z "$latest" ]; then
+    echo "bench/client.env: $image lists no release tag of $pin's form" >&2
+    stale=1
+  elif [ "$pin" != "$latest" ]; then
+    trailing bench/client.env "$image" "$pin" "$latest"
+  fi
+}
+
 # shellcheck source=lib/vllm.env
 source lib/vllm.env
 report_outdated_mise_tools
@@ -123,4 +141,5 @@ report_outdated_actions
 report_outdated_vllm
 report_outdated_images
 report_outdated_service_images
+report_outdated_bench_client
 exit "$stale"
