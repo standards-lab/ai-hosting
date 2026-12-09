@@ -18,6 +18,7 @@ fraction_reason = "0.80, the row alone on its host: on v0.34.0 the host's MemAva
 flags = ["--scheduling-policy", "priority", "--kv-cache-dtype", "fp8", "--kv-cache-memory-bytes", "32993476982", "--reasoning-parser", "openai_gptoss", "--enable-auto-tool-choice", "--tool-call-parser", "openai"]
 flags_reason = "Priority scheduling, so the gateway ranks its keys' work (spike-model-gateway docs/findings/priority.md); an FP8 KV cache sized in bytes to llama.cpp's agent pool of 1,179,648 tokens, which showed no significant accuracy loss against BF16 (spike-model-layout docs/findings/vllm-layout.md, C.4); and gpt-oss's own reasoning and tool-call parsers."
 measured_vllm = "v0.34.0"
+validated_vllm = "v0.35.0"
 
 [rows.load]
 target = "4 sessions"
@@ -44,6 +45,7 @@ fraction_reason = "0.55: on v0.34.0 its KV cache held 272,661 tokens at a cold s
 flags = ["--scheduling-policy", "priority", "--kv-cache-dtype", "bfloat16", "--reasoning-parser", "gemma4", "--enable-auto-tool-choice", "--tool-call-parser", "gemma4", "--mm-processor-kwargs.max_soft_tokens", "1120"]
 flags_reason = "Priority scheduling, so the gateway ranks its keys' work (spike-model-gateway docs/findings/priority.md); a BF16 KV cache, since the NVFP4 checkpoint declares a static FP8 one but ships no calibrated k/v scales (spike-model-engines host/vllm-rows); Gemma 4's own reasoning and tool-call parsers; and an image budget of 1120 soft tokens, at which a page's image takes 1,094 to 1,104 prompt tokens, on v0.34.0 as on v0.33.0 (docs/findings/vision.md, probe-1120 and probe-1120-committed)."
 measured_vllm = "v0.34.0"
+validated_vllm = "v0.35.0"
 
 [rows.load]
 target = "32 requests"
