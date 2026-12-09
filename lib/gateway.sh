@@ -4,8 +4,8 @@
 # profiles, each key from keys.toml, and the switches in overflow.toml; the validation of a config
 # with the pinned agentgateway image; the two together, which put a config in place, with the
 # compose override holding each row host's tailnet address, only once it validates; and the
-# compose stack the gateway group runs on gb10-2, its Foundry key read from fnox. Sourced by
-# lib/hosting.sh. See docs/gateway.md.
+# compose stack the gateway group runs on gb10-2, its Foundry key read from fnox; and the smoke
+# that checks the running stack under the bulk key. Sourced by lib/hosting.sh. See docs/gateway.md.
 
 # The clone's root, holding the stack's compose.yml and fnox.toml.
 HOSTING_GATEWAY_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -314,6 +314,153 @@ hosting_gateway_status() {
   if [[ $state == running ]] && flag=$(hosting_observe_stranded "$name" "$address" "$published" \
     "$networks"); then
     hosting_observe_flags "$flag"
+    fail=1
+  fi
+  return "$fail"
+}
+
+# Prints one line of the smoke's report, the step given passing or failing with the reason given:
+# hosting_gateway_smoke_line <pass|FAIL> <step> <reason>.
+hosting_gateway_smoke_line() {
+  printf '%-4s  %s: %s\n' "$1" "$2" "$3"
+}
+
+# Sends one request to Torii's consumer port under the key given, the key on curl's standard input
+# and on no command line, writing the reply's body to the file given and printing its HTTP status,
+# 000 when none came: a GET, or a POST of the JSON given:
+# hosting_gateway_request <key> <url> <body file> [json].
+hosting_gateway_request() {
+  local options=(--silent --max-time 120 --output "$3" --write-out '%{http_code}' --header @-)
+  if (($# > 3)); then
+    options+=(--header 'content-type: application/json' --data "$4")
+  fi
+  printf 'Authorization: Bearer %s\n' "$1" | curl "${options[@]}" "$2" || true
+}
+
+# Prints the target the Collector scrapes Torii's stats port at, its agentgateway job's, from
+# compose/otel-collector/otel-collector.yaml.
+hosting_gateway_stats_target() {
+  hosting_yq '.receivers["prometheus/agentgateway"].config.scrape_configs[]
+    | select(.job_name == "agentgateway") | .static_configs[].targets[]' \
+    "$HOSTING_GATEWAY_ROOT/compose/otel-collector/otel-collector.yaml"
+}
+
+# Runs the gateway's smoke on the running stack and prints one line a step, passing or failing
+# with its reason: the stack's status (hosting_gateway_status); each alias's /models and its
+# minimal request (smoke_requests in lib/gateway.jq) under the bulk key, AI_GATEWAY_TOKEN from
+# fnox; those requests in the request log, under the key's consumer; and `up` at 1 in Mimir for
+# the Collector's scrape of Torii's stats port (hosting_gateway_stats_target). Before its first
+# request it refuses a clone the render hasn't written the config and env file into, and a key
+# fnox doesn't give, the rendered config holds no entry for, or that doesn't list every alias the
+# config routes. Fails when any step does; prints no key. See docs/gateway.md, "Operating the
+# stack on gb10-2".
+hosting_gateway_smoke() {
+  local file address json requests aliases target key hash entry consumer missing since dir \
+    request alias path body code ids reason log statuses up fail=0
+  for file in "$HOSTING_GATEWAY/config.yaml" "$HOSTING_GATEWAY_STATE/compose.env"; do
+    if [[ ! -f $file ]]; then
+      echo "hosting: $file is missing; hosting gateway render writes it" >&2
+      return 1
+    fi
+  done
+  address=$(sed -n 's/^GATEWAY_ADDRESS=//p' "$HOSTING_GATEWAY_STATE/compose.env")
+  if [[ -z $address ]]; then
+    echo "hosting: $HOSTING_GATEWAY_STATE/compose.env sets no GATEWAY_ADDRESS; hosting gateway" \
+      "render writes it" >&2
+    return 1
+  fi
+  json=$(hosting_yq -o json '.' "$HOSTING_GATEWAY/config.yaml") || return
+  requests=$(hosting_gateway_jq 'smoke_requests[]' -c <<<"$json") || return
+  aliases=$(hosting_gateway_jq '[smoke_requests[].alias]' -c <<<"$json") || return
+  if [[ -z $requests ]]; then
+    echo "hosting: $HOSTING_GATEWAY/config.yaml routes no alias" >&2
+    return 1
+  fi
+  target=$(hosting_gateway_stats_target) || return
+  key=$(hosting_gateway_secret AI_GATEWAY_TOKEN) || return
+  hash=$(printf '%s' "$key" | sha256sum | cut -d ' ' -f 1)
+  # shellcheck disable=SC2016 # $hash is jq's, bound by --arg.
+  entry=$(hosting_gateway_jq 'hashed_key($hash)' -c --arg hash "$hash" <<<"$json") || return
+  if [[ -z $entry ]]; then
+    echo "hosting: the rendered config holds no key for AI_GATEWAY_TOKEN, the bulk key fnox gives" >&2
+    return 1
+  fi
+  consumer=$(jq -r '.consumer' <<<"$entry")
+  # shellcheck disable=SC2016 # $aliases is jq's, bound by --argjson.
+  missing=$(jq -r --argjson aliases "$aliases" '$aliases - .aliases | join(", ")' <<<"$entry")
+  if [[ -n $missing ]]; then
+    echo "hosting: AI_GATEWAY_TOKEN, $consumer's key, doesn't list $missing" >&2
+    return 1
+  fi
+
+  since=$(date -u '+%Y-%m-%d %H:%M:%S+00')
+  dir=$(mktemp -d) || return
+  if hosting_gateway_status >/dev/null; then
+    hosting_gateway_smoke_line pass status "every container is running and Torii isn't stranded"
+  else
+    hosting_gateway_smoke_line FAIL status \
+      "a container isn't running or Torii is stranded; hosting gateway status shows which"
+    fail=1
+  fi
+  while IFS= read -r request; do
+    alias=$(jq -r '.alias' <<<"$request")
+    code=$(hosting_gateway_request "$key" "http://$address:3000/$alias/v1/models" "$dir/body")
+    ids=$(jq -r '[.data[]?.id] | join(",")' "$dir/body" 2>/dev/null) || ids=
+    if [[ $code == 200 && ,$ids, == *",$alias,"* ]]; then
+      hosting_gateway_smoke_line pass "$alias /models" "200, listing $alias"
+    else
+      reason="answered $code"
+      [[ $code != 200 ]] || reason="200, listing ${ids:-nothing}, not $alias"
+      hosting_gateway_smoke_line FAIL "$alias /models" "$reason"
+      fail=1
+    fi
+  done <<<"$requests"
+  while IFS= read -r request; do
+    alias=$(jq -r '.alias' <<<"$request")
+    path=$(jq -r '.path' <<<"$request")
+    body=$(jq -c '.body' <<<"$request")
+    rm -f "$dir/body"
+    code=$(hosting_gateway_request "$key" "http://$address:3000$path" "$dir/body" "$body")
+    if [[ $code == 200 ]]; then
+      hosting_gateway_smoke_line pass "$alias request" "200 on ${path#/"$alias"}"
+    else
+      reason=$(jq -r '.error.message? // empty' "$dir/body" 2>/dev/null) || reason=
+      hosting_gateway_smoke_line FAIL "$alias request" \
+        "answered $code on ${path#/"$alias"}${reason:+: $reason}"
+      fail=1
+    fi
+  done <<<"$requests"
+  rm -rf "$dir"
+
+  if log=$(hosting_gateway_compose exec -T postgres psql -U agentgateway -d agentgateway -At \
+    -F ' ' -c "SELECT attributes_json->>'route', http_status FROM request_logs
+      WHERE agentgateway_user = '$consumer' AND started_at >= '$since'"); then
+    while IFS= read -r alias; do
+      statuses=$(awk -v route="default/$alias" '$1 == route { print $2 }' <<<"$log" |
+        sort -u | paste -sd ,)
+      if [[ ,$statuses, == *,200,* ]]; then
+        hosting_gateway_smoke_line pass "$alias request log" "logged under $consumer, 200"
+        continue
+      fi
+      reason="no row under $consumer since $since"
+      [[ -z $statuses ]] || reason="logged under $consumer with $statuses, no 200"
+      hosting_gateway_smoke_line FAIL "$alias request log" "$reason"
+      fail=1
+    done < <(jq -r '.[]' <<<"$aliases")
+  else
+    hosting_gateway_smoke_line FAIL "request log" "the query in the stack's Postgres failed"
+    fail=1
+  fi
+
+  # shellcheck disable=SC2016 # $target is jq's, bound by --arg.
+  if up=$(hosting_gateway_compose exec -T grafana curl --silent --max-time 10 \
+    'http://mimir:9009/prometheus/api/v1/query?query=up%7Bjob%3D%22agentgateway%22%7D') &&
+    jq -e --arg target "$target" \
+      'any(.data.result[]; .metric.instance == $target and .value[1] == "1")' \
+      <<<"$up" >/dev/null 2>&1; then
+    hosting_gateway_smoke_line pass scrape "Mimir holds up at 1 for $target"
+  else
+    hosting_gateway_smoke_line FAIL scrape "Mimir holds no up at 1 for $target"
     fail=1
   fi
   return "$fail"

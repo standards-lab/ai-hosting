@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# hosting:summary=Checks the running stack, each alias, the request log, and the scrape
+# `hosting gateway smoke`: refuses a host whose class isn't gb10, gb10-2's, before it touches
+# Docker, a clone the render hasn't written the config and env file into, and a bulk key,
+# AI_GATEWAY_TOKEN from fnox.toml, that the config doesn't hold or that doesn't list every alias;
+# then checks the stack's status, each alias's /models and one minimal request under the key,
+# those requests in the request log, and the Collector's scrape of Torii's stats port in Mimir,
+# one line a step (hosting_gateway_smoke in lib/gateway.sh). Exits 1 when any step fails. The key
+# reaches no command line and no output. See docs/gateway.md.
+set -euo pipefail
+
+# shellcheck source=lib/hosting.sh
+source "$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")/../lib/hosting.sh"
+
+if (($# > 0)); then
+  hosting_usage_error "gateway smoke takes no argument" "gateway smoke"
+fi
+
+hosting_gateway_host
+hosting_gateway_smoke

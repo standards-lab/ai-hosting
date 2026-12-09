@@ -846,6 +846,7 @@ isn't `gb10` before touching Docker.
 | `hosting gateway down` | Stops the stack and removes its containers and network, keeping its volumes: the request log and the telemetry stores |
 | `hosting gateway reset` | Stops the stack and drops its volumes |
 | `hosting gateway status` | Each container's state and status, and Torii flagged when it is stranded, with the command that recovers it |
+| `hosting gateway smoke` | Refuses until the render has written the config and env file, and until fnox gives the bulk key the config holds, listing every alias; then runs the smoke, one line a step, exiting nonzero when any fails |
 
 **What render derives, and why.** A container on gb10-2 can't resolve a tailnet short name: the
 host resolves through systemd-resolved's stub, which a container can't reach, and Docker's
@@ -876,7 +877,7 @@ overflow").
 **Status.** `status` checks Torii alone for a stranded container, since it is the one container
 bound to gb10-2's tailnet address; the Collector publishes no port.
 
-**The smoke.** After a redeploy, the gateway smoke checks the stack: `status`, each alias's
+**The smoke.** After a redeploy, `hosting gateway smoke` checks the stack: `status`, each alias's
 `/models` and one minimal request per alias under the bulk key, those requests in the request log,
 and the Collector's scrape of Torii's stats port in Mimir
 ([torii-smoke](findings/gateway.md#torii-smoke), with `frontier`'s request in

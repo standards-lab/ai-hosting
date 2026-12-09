@@ -158,3 +158,23 @@ def render($rows; $keys; $overflow):
       | {key: .name, value: .backends[0].ai.groups[0].providers[0].hostOverride}]
      | from_entries) as $hosts
   | .routes[].backends[] |= if has("host") then .host = $hosts[.host] else . end;
+
+# The smoke's minimal request for each alias the rendered config routes, in its order, as
+# {alias, path, body}: an embedding of "ping" for the embedding alias, and a chat completion of
+# "ping" for any other, bounded at 1 output token, or 16 for an alias with no row.
+# See docs/gateway.md, "Operating the stack on gb10-2".
+def smoke_requests:
+  [.routes[] | select(alias_route) | .name as $alias
+   | if $alias == "embedding" then
+       {alias: $alias, path: "/\($alias)/v1/embeddings", body: {model: $alias, input: "ping"}}
+     else
+       {alias: $alias, path: "/\($alias)/v1/chat/completions",
+        body: {model: $alias, messages: [{role: "user", content: "ping"}],
+               max_tokens: (if azure_only then 16 else 1 end)}}
+     end];
+
+# The consumer and aliases of the rendered config's key whose SHA-256 is the hash given, as
+# {consumer, aliases}, or nothing when it holds no such key.
+def hashed_key($hash):
+  first(.gateways.consumer.apiKey.keys[] | select(.keyHash == "sha256:\($hash)")
+        | {consumer: .metadata.name, aliases: .metadata.aliases});
