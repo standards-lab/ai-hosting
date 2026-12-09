@@ -40,7 +40,7 @@ the first three, and the `gateway` task the other two.
 | `profile validate` | Validates every class profile, or the files given; the check runs it |
 | `profile render <alias>` | Prints the full `docker run` command a row runs, one argument a line; install and update run the same command |
 | `profile set <alias> <field>=<value>` | Edits the committed profile in place, validating first and writing nothing when validation fails |
-| `profile stale [<class>]` | On any host, after validating the profiles, lists by class and alias each row whose `measured_vllm` is older than the vLLM pin in `lib/vllm.env`, the rows an upgrade re-measures; exits 0 whether it lists any or none |
+| `profile stale [<class>]` | On any host, after validating the profiles, lists by class and alias each row whose `measured_vllm` is older than the vLLM pin in `lib/vllm.env`, with its `validated_vllm`, the rows an upgrade re-measures; exits 0 whether it lists any or none |
 | `gateway render`, `validate`, `up`, `down`, `reset`, `status`, `smoke` | On gb10-2, Torii, the workspace's agentgateway deployment: render and validate its config, start and stop its stack, report its state, and smoke-check it under the bulk key ([gateway document](../docs/gateway.md#operating-the-stack-on-gb10-2)) |
 | `key issue <consumer> <class> <repository> --variable <name>` with `--aliases <alias>[,<alias>...]` or `--rotate`, `key revoke <consumer>`, `key list` | On any host, a consumer's gateway key: issue or rotate it into the consumer's `fnox.toml` with its hash and aliases in the key list, delete its entry, or list the consumers holding one ([gateway document](../docs/gateway.md#keys)) |
 

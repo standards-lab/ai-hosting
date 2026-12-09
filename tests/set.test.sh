@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests for hosting profile set (hosting_profile_set in lib/profile.sh), on the clone's copy of each
-# class profile: a valid edit changes only its field's line and keeps yq's output format, and an
-# edit that fails validation, or names an unknown alias or field, leaves the profile byte-identical.
+# class profile: a valid edit changes only its field's line, or adds it, and keeps yq's output
+# format, and an edit that fails validation, or names an unknown alias or field, leaves the profile
+# byte-identical.
 # shellcheck source=tests/lib.sh
 source "$(dirname "$0")/lib.sh"
 # shellcheck source=lib/hosting.sh
@@ -39,6 +40,25 @@ test_a_text_field_in_a_table_changes_only_its_line() {
   assert_equal changed "$(changed_lines)" '< target = "4 sessions"
 > target = "6 sessions"'
   assert_in_yqs_format
+}
+
+test_validated_vllm_is_added_beside_measured_vllm() {
+  set_field agent validated_vllm=v0.35.0
+  assert_equal status "$status" 0
+  assert_equal stdout "$out" "classes/gb10/profile.toml: set agent's validated_vllm"
+  assert_equal changed "$(changed_lines)" '> validated_vllm = "v0.35.0"'
+  assert_equal "line after measured_vllm" \
+    "$(grep -A1 '^measured_vllm' "$clone/classes/gb10/profile.toml" | sed -n 2p)" \
+    'validated_vllm = "v0.35.0"'
+  assert_in_yqs_format
+}
+
+test_validated_vllm_older_than_measured_vllm_writes_nothing() {
+  set_field agent validated_vllm=v0.33.0
+  assert_equal status "$status" 1
+  assert_equal stderr "$err" \
+    "hosting: classes/gb10/profile.toml: rows[0].validated_vllm: v0.33.0 is older than measured_vllm, v0.34.0"
+  assert_unchanged
 }
 
 test_flags_are_set_as_words() {

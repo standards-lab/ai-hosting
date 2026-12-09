@@ -126,23 +126,24 @@ hosting_release_older() {
 }
 
 # Lists each row of the classes given whose measured_vllm is older than the vLLM pin,
-# VLLM_RELEASE in lib/vllm.env, one "<class> <alias>: measured on <release>, the pin is <release>"
-# line each: hosting_profile_stale <class>.... Validates every class's profile first, and fails,
-# its errors printed and nothing listed, when any is invalid. Changes nothing.
+# VLLM_RELEASE in lib/vllm.env, one "<class> <alias>: measured on <release>, validated on
+# <release>, the pin is <release>" line each, the validated release the row's validated_vllm or
+# none: hosting_profile_stale <class>.... Validates every class's profile first, and fails, its
+# errors printed and nothing listed, when any is invalid. Changes nothing.
 hosting_profile_stale() {
-  local class alias measured fail=0
+  local class alias measured validated fail=0
   for class in "$@"; do
     hosting_profile_validate "$(hosting_profile_path "$class")" "classes/$class/profile.toml" ||
       fail=1
   done
   ((fail == 0)) || return 1
   for class in "$@"; do
-    while read -r alias measured; do
+    while read -r alias measured validated; do
       if hosting_release_older "$measured" "$VLLM_RELEASE"; then
-        echo "$class $alias: measured on $measured, the pin is $VLLM_RELEASE"
+        echo "$class $alias: measured on $measured, validated on $validated, the pin is $VLLM_RELEASE"
       fi
     done < <(hosting_yq -p toml -o json '.' "$(hosting_profile_path "$class")" |
-      jq -r '.rows[] | "\(.alias) \(.measured_vllm)"')
+      jq -r '.rows[] | "\(.alias) \(.measured_vllm) \(.validated_vllm // "none")"')
   done
 }
 

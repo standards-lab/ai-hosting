@@ -87,12 +87,18 @@ image, and the update is validated by:
   stats scrape ([the smoke](gateway.md#operating-the-stack-on-gb10-2));
 - **each row's short level**: about two minutes at the row's load target through the cell runner,
   [`bench/cell.sh`](../bench/cell.sh), which holds when the row reaches its recorded figure at
-  that level, within the host's run noise, with the row's floor met.
+  that level, within the host's run noise, with the row's floor met. From the laptop, on the
+  branch, against each row restarted by the update:
+  `MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell>`
+  ([bench/README.md](../bench/README.md#the-short-level)).
 
 ```sh
 cd ~/ai-hosting && git fetch && git switch <branch> && hosting engine update
 cd ~/ai-hosting && git switch main && hosting engine update
 ```
+
+A short level that holds prints the `hosting profile set` that moves the row's `validated_vllm` to
+the pin, which the branch commits; its `measured_vllm` stays.
 
 When the smoke and every short level hold, the pull request merges, and each host's clone returns
 to the default branch on the new pin. A failure reverts the host to the previous pin, the second
@@ -102,8 +108,9 @@ which then blocks the release.
 
 Full re-measurement stays owed and never holds the move. Each row's `measured_vllm` keeps the
 release its measurements ran on, and each findings cell names the tool versions it ran on, so a
-row measured on an older release reads as such; `hosting profile stale` lists it, and a measure
-re-measures it (see "What triggers a measure").
+row measured on an older release reads as such; `hosting profile stale` lists it, beside the
+release its short level last held on, its `validated_vllm`, and a measure re-measures it (see
+"What triggers a measure").
 
 ## What triggers a measure
 
@@ -118,7 +125,8 @@ A measure takes the host's last survey to bench cells. It runs when that survey:
   skip: it gains the row nothing.
 
 `hosting profile stale` lists, read-only, each row whose `measured_vllm` is older than the pin in
-`lib/vllm.env`, by class and alias, and exits 0 whether it lists any or none. A listed row's
+`lib/vllm.env`, by class and alias with its `validated_vllm`, and exits 0 whether it lists any or
+none. A listed row's
 settings rest on measurements of an older release than the one it runs, so the row is due
 re-measurement on the pin. The re-measurement is owed, never a hold on the pin, which has already
 moved.

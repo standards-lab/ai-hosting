@@ -35,7 +35,7 @@ model are never take: each is
 republished image digest are take unless [the pin's rule](../../../docs/upgrades.md#the-pin-moves)
 holds them, and never wait on a measurement. A take names its rollback; one with none is hold. An
 engine release's or image digest's take also names its validation: `hosting gateway smoke` and
-each row's short level through `bench/cell.sh`.
+each row's short level through `bench/short.sh`.
 
 1. **The host's debt**, from the probe: each pending package and firmware update, with the
    distribution's notes for it ([sources.md](sources.md#distribution-packages)), grouped by

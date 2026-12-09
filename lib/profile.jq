@@ -7,7 +7,8 @@ def profile_keys: ["store", "rows"];
 def row_keys: [
   "alias", "model", "container", "port", "image", "context", "card_context", "cap",
   "queue_limit", "fraction", "dims", "flags", "cap_reason", "context_reason", "queue_limit_reason",
-  "fraction_reason", "flags_reason", "measured_vllm", "load", "source", "sampling"
+  "fraction_reason", "flags_reason", "measured_vllm", "validated_vllm", "load", "source",
+  "sampling"
 ];
 def load_keys: ["target", "source"];
 def source_keys: [
@@ -64,6 +65,12 @@ def unknown_keys($allowed; $prefix):
   | select($allowed | index([$key]) | not)
   | problem($prefix + [$key]; "not a key the schema defines");
 
+# The numbers of the input, a vLLM release such as v0.33.0, as an array that compares as releases do.
+def release_numbers: ltrimstr("v") | split(".") | map(tonumber);
+
+# Whether the input is a vLLM release such as v0.33.0.
+def release: type == "string" and test("^v[0-9]+\\.[0-9]+\\.[0-9]+$");
+
 # The errors of the input object's field given, by kind: text, a non-empty string; word, a
 # non-empty string a command line carries as one argument; count, a positive integer; fraction, a
 # number over 0 and at most 1; port, an integer from 1 to 65535; release, a vLLM release such as
@@ -97,7 +104,7 @@ def field($prefix; $key; $kind; $required):
         if ($value | whole | not) or $value < 1 or $value > 65535 then
           problem($path; "required, a port from 1 to 65535") else empty end
       elif $kind == "release" then
-        if ($value | type) != "string" or ($value | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$") | not) then
+        if $value | release | not then
           problem($path; "required, a vLLM release such as v0.33.0") else empty end
       else empty end
     end;
@@ -190,6 +197,14 @@ def queue_limit_errors($prefix):
       problem($prefix + ["queue_limit_reason"]; $only)
     else empty end);
 
+# The errors of a row's validated release: not a release, or older than its measured release.
+def validated_errors($prefix):
+  field($prefix; "validated_vllm"; "release"; false),
+  (if (.validated_vllm | release) and (.measured_vllm | release)
+      and (.validated_vllm | release_numbers) < (.measured_vllm | release_numbers) then
+    problem($prefix + ["validated_vllm"]; "\(.validated_vllm) is older than measured_vllm, \(.measured_vllm)")
+  else empty end);
+
 # The errors of one row, the input, at index $i.
 def row_errors($i):
   ["rows", $i] as $prefix
@@ -221,6 +236,7 @@ def row_errors($i):
       else empty end),
       flag_errors($prefix),
       field($prefix; "measured_vllm"; "release"; true),
+      validated_errors($prefix),
       (.load | table_error($prefix + ["load"])),
       (.load | objects
         | unknown_keys(load_keys; $prefix + ["load"]),

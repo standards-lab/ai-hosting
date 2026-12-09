@@ -2,7 +2,8 @@
 # hosting:summary=Lists the rows measured on a vLLM release older than the pin
 # `hosting profile stale [<class>]`: validates every class profile, or the one class given, then
 # lists each row whose measured_vllm is older than the vLLM pin in lib/vllm.env, by class and
-# alias (hosting_profile_stale in lib/profile.sh): the rows an upgrade re-measures. Exits 0
+# alias with the release its short level last validated it on, its validated_vllm
+# (hosting_profile_stale in lib/profile.sh): the rows an upgrade re-measures. Exits 0
 # whether it lists any or none. Runs on any host, and changes nothing. See
 # context/hosting-suite.md.
 set -euo pipefail
