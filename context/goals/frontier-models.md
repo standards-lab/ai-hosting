@@ -1,6 +1,6 @@
 # goal · frontier-models
 
-- **State:** idle
+- **State:** handoff
 - **Task:** none
 - **Branch:** none
 
@@ -10,6 +10,13 @@
 2. [x] torii-frontier
 3. [x] post-quantum-rekey
 4. [x] route-preference
+
+## Handoff
+
+sync architecture, then delete the record. The coordinator's sync merged
+(standards-lab/org#282). The architecture checkout is on a local `foundations` branch, which holds
+it; once it is on `main`, apply the pending edit below on `sync-frontier-models` there, publish and
+merge it, then delete this record with a direct commit on ai-hosting's `main`.
 
 ## Decisions
 
