@@ -110,11 +110,11 @@ test_install_pulls_the_model_and_image_runs_the_rendered_row_and_records_it() {
   engine gb10 install agent
   assert_equal status "$status" 0
   assert_equal stderr "$err" ""
-  assert_contains stdout "$out" "agent runs vllm/vllm-openai:v0.34.0 in vllm-agent"
+  assert_contains stdout "$out" "agent runs vllm/vllm-openai:v0.35.0 in vllm-agent"
   assert_contains calls "$(calls)" "hf download openai/gpt-oss-120b --cache-dir /srv/models"
   assert_equal "docker calls" "$(docker_calls)" "$ps_call
 docker container ls --all --quiet --filter label=ai-hosting.row=agent
-docker pull vllm/vllm-openai:v0.34.0
+docker pull vllm/vllm-openai:v0.35.0
 $(rendered gb10 agent)"
   assert_equal record "$(recorded)" agent
 }
@@ -124,7 +124,7 @@ test_install_builds_a_rows_own_image() {
   engine strix-halo install audio
   assert_equal status "$status" 0
   assert_contains "docker calls" "$(docker_calls)" \
-    "docker build --provenance=false --tag ai-hosting/vllm-openai-rocm-audio:v0.34.0 $clone/images/vllm-openai-rocm-audio"
+    "docker build --provenance=false --tag ai-hosting/vllm-openai-rocm-audio:v0.35.0 $clone/images/vllm-openai-rocm-audio"
   assert_contains "docker calls" "$(docker_calls)" "$(rendered strix-halo audio)"
 }
 
@@ -299,7 +299,7 @@ command_of() {
 }
 
 agent_as_profiled() {
-  image_of vllm/vllm-openai:v0.34.0 sha256:pinned
+  image_of vllm/vllm-openai:v0.35.0 sha256:pinned
   container_of agent c1 sha256:pinned "$(command_of gb10 agent)"
 }
 
@@ -310,10 +310,10 @@ test_update_with_nothing_changed_does_nothing() {
   : >"$tmp/calls"
   engine gb10 update agent
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "agent already runs vllm/vllm-openai:v0.34.0 as its row; nothing changed"
+  assert_equal stdout "$out" "agent already runs vllm/vllm-openai:v0.35.0 as its row; nothing changed"
   assert_equal "docker calls" "$(docker_calls)" "$ps_call
-docker pull vllm/vllm-openai:v0.34.0
-docker image inspect --format {{.Id}} vllm/vllm-openai:v0.34.0
+docker pull vllm/vllm-openai:v0.35.0
+docker image inspect --format {{.Id}} vllm/vllm-openai:v0.35.0
 docker container ls --all --quiet --filter label=ai-hosting.row=agent
 docker container inspect --format {{.Image}} {{json .Config.Cmd}} c1"
   assert_equal record "$(recorded)" agent
@@ -323,11 +323,11 @@ test_update_replaces_a_row_whose_image_differs_and_removes_the_superseded_image(
   ready_host
   record agent
   agent_as_profiled
-  image_of vllm/vllm-openai:v0.34.0 sha256:newer
+  image_of vllm/vllm-openai:v0.35.0 sha256:newer
   : >"$tmp/calls"
   engine gb10 update agent
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "agent was replaced; it runs vllm/vllm-openai:v0.34.0 in vllm-agent
+  assert_equal stdout "$out" "agent was replaced; it runs vllm/vllm-openai:v0.35.0 in vllm-agent
 removed image sha256:pinned"
   assert_contains "docker calls" "$(docker_calls)" "docker rm --force c1
 $(rendered gb10 agent)"
@@ -337,13 +337,13 @@ $(rendered gb10 agent)"
 test_update_rebuilds_a_rows_own_image_and_removes_the_superseded_build() {
   ready_host
   record audio
-  image_of ai-hosting/vllm-openai-rocm-audio:v0.34.0 sha256:rebuilt
+  image_of ai-hosting/vllm-openai-rocm-audio:v0.35.0 sha256:rebuilt
   container_of audio c1 sha256:built "$(command_of strix-halo audio)"
   : >"$tmp/calls"
   engine strix-halo update
   assert_equal status "$status" 0
   assert_contains "docker calls" "$(docker_calls)" \
-    "docker build --provenance=false --tag ai-hosting/vllm-openai-rocm-audio:v0.34.0 $clone/images/vllm-openai-rocm-audio"
+    "docker build --provenance=false --tag ai-hosting/vllm-openai-rocm-audio:v0.35.0 $clone/images/vllm-openai-rocm-audio"
   assert_contains "docker calls" "$(docker_calls)" "docker rm --force c1"
   assert_contains "docker calls" "$(docker_calls)" "docker image rm sha256:built"
 }
@@ -351,12 +351,12 @@ test_update_rebuilds_a_rows_own_image_and_removes_the_superseded_build() {
 test_update_with_a_cached_rebuild_of_a_rows_own_image_does_nothing() {
   ready_host
   record audio
-  image_of ai-hosting/vllm-openai-rocm-audio:v0.34.0 sha256:built
+  image_of ai-hosting/vllm-openai-rocm-audio:v0.35.0 sha256:built
   container_of audio c1 sha256:built "$(command_of strix-halo audio)"
   : >"$tmp/calls"
   engine strix-halo update
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "audio already runs ai-hosting/vllm-openai-rocm-audio:v0.34.0 as its row; nothing changed"
+  assert_equal stdout "$out" "audio already runs ai-hosting/vllm-openai-rocm-audio:v0.35.0 as its row; nothing changed"
   [[ $(docker_calls) != *"docker rm"* && $(docker_calls) != *"docker run"* ]] ||
     fail "replaced the row: $(docker_calls)"
 }
@@ -364,14 +364,14 @@ test_update_with_a_cached_rebuild_of_a_rows_own_image_does_nothing() {
 test_update_replaces_a_row_whose_superseded_image_is_already_gone() {
   ready_host
   record audio
-  image_of ai-hosting/vllm-openai-rocm-audio:v0.34.0 sha256:rebuilt
+  image_of ai-hosting/vllm-openai-rocm-audio:v0.35.0 sha256:rebuilt
   container_of audio c1 sha256:built "$(command_of strix-halo audio)"
   image_gone sha256:built
   : >"$tmp/calls"
   engine strix-halo update
   assert_equal status "$status" 0
   assert_equal stderr "$err" ""
-  assert_equal stdout "$out" "audio was replaced; it runs ai-hosting/vllm-openai-rocm-audio:v0.34.0 in vllm-audio"
+  assert_equal stdout "$out" "audio was replaced; it runs ai-hosting/vllm-openai-rocm-audio:v0.35.0 in vllm-audio"
   [[ $(docker_calls) != *"image rm"* ]] || fail "removed an image the host no longer has: $(docker_calls)"
 }
 
@@ -380,7 +380,7 @@ test_update_keeps_a_superseded_image_another_container_uses() {
   record agent
   agent_as_profiled
   echo c9 >>"$HOSTING_TEST_DOCKER/ls/ancestor=sha256:pinned"
-  image_of vllm/vllm-openai:v0.34.0 sha256:newer
+  image_of vllm/vllm-openai:v0.35.0 sha256:newer
   engine gb10 update agent
   assert_equal status "$status" 0
   assert_contains "docker calls" "$(docker_calls)" "docker rm --force c1"
@@ -395,7 +395,7 @@ test_update_replaces_a_row_whose_command_differs_and_keeps_its_image() {
   : >"$tmp/calls"
   engine gb10 update agent
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "agent was replaced; it runs vllm/vllm-openai:v0.34.0 in vllm-agent"
+  assert_equal stdout "$out" "agent was replaced; it runs vllm/vllm-openai:v0.35.0 in vllm-agent"
   assert_contains "docker calls" "$(docker_calls)" "docker rm --force c1
 $(rendered gb10 agent)"
   [[ $(docker_calls) != *"image rm"* ]] || fail "removed the image it runs: $(docker_calls)"
@@ -404,10 +404,10 @@ $(rendered gb10 agent)"
 test_update_installs_an_absent_recorded_row() {
   ready_host
   record agent
-  image_of vllm/vllm-openai:v0.34.0 sha256:pinned
+  image_of vllm/vllm-openai:v0.35.0 sha256:pinned
   engine gb10 update
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "agent was not installed; it runs vllm/vllm-openai:v0.34.0 in vllm-agent"
+  assert_equal stdout "$out" "agent was not installed; it runs vllm/vllm-openai:v0.35.0 in vllm-agent"
   assert_contains "docker calls" "$(docker_calls)" "$(rendered gb10 agent)"
   [[ $(docker_calls) != *"docker rm"* ]] || fail "removed a container: $(docker_calls)"
 }
@@ -419,13 +419,13 @@ test_update_with_no_alias_acts_on_the_record_alone() {
   : >"$tmp/calls"
   engine gb10 update
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "agent already runs vllm/vllm-openai:v0.34.0 as its row; nothing changed"
+  assert_equal stdout "$out" "agent already runs vllm/vllm-openai:v0.35.0 as its row; nothing changed"
   [[ $(calls) != *vision* && $(calls) != *Gemma* ]] || fail "touched the unrecorded vision row"
 }
 
 test_update_given_an_alias_records_it() {
   ready_host
-  image_of vllm/vllm-openai:v0.34.0 sha256:pinned
+  image_of vllm/vllm-openai:v0.35.0 sha256:pinned
   engine gb10 update agent
   assert_equal status "$status" 0
   assert_equal record "$(recorded)" agent
@@ -493,9 +493,9 @@ test_update_leaves_the_rows_own_labeled_container_unrefused() {
   engine gb10 update agent
   assert_equal status "$status" 0
   assert_equal stderr "$err" ""
-  assert_equal stdout "$out" "agent already runs vllm/vllm-openai:v0.34.0 as its row; nothing changed"
+  assert_equal stdout "$out" "agent already runs vllm/vllm-openai:v0.35.0 as its row; nothing changed"
   assert_contains "docker calls" "$(docker_calls)" "$ps_call
-docker pull vllm/vllm-openai:v0.34.0"
+docker pull vllm/vllm-openai:v0.35.0"
   [[ $(docker_calls) != *"docker rm"* && $(docker_calls) != *"docker run"* ]] ||
     fail "replaced the row: $(docker_calls)"
   assert_equal record "$(recorded)" agent
@@ -593,7 +593,7 @@ test_uninstall_takes_at_most_one_alias() {
 test_no_engine_command_uses_sudo() {
   ready_host
   write_stub sudo
-  image_of vllm/vllm-openai:v0.34.0 sha256:pinned
+  image_of vllm/vllm-openai:v0.35.0 sha256:pinned
   engine gb10 install agent
   assert_equal "install status" "$status" 0
   engine gb10 update

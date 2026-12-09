@@ -25,7 +25,7 @@ HF_HUB_CACHE=/srv/models
 HOME=/home/vllm
 --env
 USER=operator
-vllm/vllm-openai:v0.34.0
+vllm/vllm-openai:v0.35.0
 nvidia/Gemma-4-26B-A4B-NVFP4
 --host
 0.0.0.0

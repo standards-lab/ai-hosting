@@ -27,18 +27,18 @@ measure_every_row_on() {
 }
 
 measure_gb10_one_release_behind() {
-  set_pin v0.34.0
-  measure_every_row_on v0.34.0
-  set_measured gb10 agent v0.33.0
-  set_measured gb10 vision v0.33.0
+  set_pin v0.35.0
+  measure_every_row_on v0.35.0
+  set_measured gb10 agent v0.34.0
+  set_measured gb10 vision v0.34.0
 }
 
 test_the_rows_measured_before_the_pin_are_listed() {
   measure_gb10_one_release_behind
   run_hosting profile stale
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "gb10 agent: measured on v0.33.0, the pin is v0.34.0
-gb10 vision: measured on v0.33.0, the pin is v0.34.0"
+  assert_equal stdout "$out" "gb10 agent: measured on v0.34.0, the pin is v0.35.0
+gb10 vision: measured on v0.34.0, the pin is v0.35.0"
   assert_equal stderr "$err" ""
 }
 
@@ -49,13 +49,13 @@ test_a_class_given_lists_only_its_rows() {
   assert_equal stdout "$out" ""
   run_hosting profile stale gb10
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "gb10 agent: measured on v0.33.0, the pin is v0.34.0
-gb10 vision: measured on v0.33.0, the pin is v0.34.0"
+  assert_equal stdout "$out" "gb10 agent: measured on v0.34.0, the pin is v0.35.0
+gb10 vision: measured on v0.34.0, the pin is v0.35.0"
 }
 
 test_every_row_current_lists_none_and_exits_0() {
-  set_pin v0.34.0
-  measure_every_row_on v0.34.0
+  set_pin v0.35.0
+  measure_every_row_on v0.35.0
   run_hosting profile stale
   assert_equal status "$status" 0
   assert_equal stdout "$out" ""
@@ -63,8 +63,8 @@ test_every_row_current_lists_none_and_exits_0() {
 }
 
 test_a_row_measured_after_the_pin_is_not_listed() {
-  set_pin v0.34.0
-  measure_every_row_on v0.35.0
+  set_pin v0.35.0
+  measure_every_row_on v0.36.0
   run_hosting profile stale
   assert_equal status "$status" 0
   assert_equal stdout "$out" ""
@@ -133,8 +133,8 @@ test_the_host_class_is_not_probed() {
   measure_gb10_one_release_behind
   HOSTING_CLASS=gb20 run_hosting profile stale
   assert_equal status "$status" 0
-  assert_equal stdout "$out" "gb10 agent: measured on v0.33.0, the pin is v0.34.0
-gb10 vision: measured on v0.33.0, the pin is v0.34.0"
+  assert_equal stdout "$out" "gb10 agent: measured on v0.34.0, the pin is v0.35.0
+gb10 vision: measured on v0.34.0, the pin is v0.35.0"
 }
 
 run_tests

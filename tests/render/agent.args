@@ -25,7 +25,7 @@ HF_HUB_CACHE=/srv/models
 HOME=/home/vllm
 --env
 USER=operator
-vllm/vllm-openai:v0.34.0
+vllm/vllm-openai:v0.35.0
 openai/gpt-oss-120b
 --host
 0.0.0.0
