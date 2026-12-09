@@ -1,8 +1,8 @@
 # Measure
 
 `/hosting-upgrades measure <host>` takes the host's last survey through up to three passes, each on
-one state, as [the convention](../../../docs/upgrades.md#measures-three-passes) gives them: an
-engine move, a settings check, and a candidate screen. Every load goes through
+one state, as [the convention](../../../docs/upgrades.md#measures-three-passes) gives them: a
+re-measurement on the pin, a settings check, and a candidate screen. Every load goes through
 [the cell runner](../../../bench/cell.sh); every cell is recorded in its purpose's findings; and
 every command that changes the host, a branch, or the remote is printed before it runs.
 
@@ -26,17 +26,18 @@ creates and pushes no branch, and writes no finding.
 ## 2. The passes
 
 From the report's "Needs measurement", take at most one of each pass, and ask the architect which
-when the report gives more than one. They run in the convention's order, so the settings check
-and the candidate screen run on the release that stays. With none, say so and stop.
+when the report gives more than one. They run in the convention's order, each on the pin. With
+none, say so and stop.
 
 For each pass, read from the class profile the row's alias, container, model, and the reasons that
 cite its findings, and from each cited section the cell as it ran: its scenario, its levels, and
 its accuracy measure. Those are the cells the pass runs again
 ([the convention](../../../docs/upgrades.md#what-triggers-a-measure)).
 
-A row that `bin/hosting profile stale` lists is re-measured on the pin as a settings check with no
-profile change: the incumbent's cells only, on the default branch, each compared with the figures
-its findings section holds. It cuts no branch and has no change part.
+A re-measurement takes a row that `bin/hosting profile stale` lists: the incumbent's cells only,
+on the default branch, each compared with the figures its findings section holds. It cuts no
+branch and has no change part, and never moves the pin; when its cells hold, its account
+proposes the row's `measured_vllm` move, as step 6 says.
 
 ### What a pass can't run
 
@@ -102,7 +103,6 @@ A cell its findings ran under settings the profile no longer holds, such as visi
 
 | Pass | The branch's one change | On the host |
 |---|---|---|
-| Engine move | `VLLM_RELEASE=<release>` in `lib/vllm.env` | `ssh <host> 'cd ~/ai-hosting && git fetch && git switch <branch> && hosting engine update'` |
 | Settings check | `bin/hosting profile set <alias> <field>=<value>` | `ssh <host> 'cd ~/ai-hosting && git fetch && git switch <branch> && hosting engine update <alias>'` |
 | Candidate screen | a direct edit of the class profile's row, not `hosting profile set`: its `model`; its `source` table, naming the candidate, without `base_model`, `base_origin`, or `generation_config` where they no longer apply; and its `card_context` | `ssh <host> 'cd ~/ai-hosting && git fetch && git switch <branch> && hosting model pull <model> && hosting engine update <alias>'` |
 

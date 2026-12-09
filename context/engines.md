@@ -83,4 +83,4 @@ framework-2 logs `Disabling the extensible KV cache: the model has no KV cache` 
 last at 2026-11-26T10:56:59Z: an encoder model's estimate, not the driver's fallback.
 
 A candidate release runs off the pin from a branch that moves it, checked out on the host
-([upgrades.md](../docs/upgrades.md#measures-three-passes)).
+([upgrades.md](../docs/upgrades.md#the-pin-moves)).

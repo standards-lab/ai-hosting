@@ -12,6 +12,10 @@ ai-hosting holds no Go, so Go Elemental's pages don't apply.
 - `architecture/principles/rolling-currency.md`: every pin is explicit and one that `mise run
   currency` reads, and the reason for a pin held behind the latest release lives in the `HOLDS` list
   in `mise.toml`'s `[env]`.
+- `architecture/principles/rolling-currency.md`: a pin is never held for want of a measurement;
+  the release it was measured on is recorded instead (each row's `measured_vllm`, each findings
+  cell's tool versions), and `HOLDS` carries only holds for a breaking change or a blocking watch
+  entry (`docs/upgrades.md`, "The pin moves").
 - `architecture/principles/minimal-footprint.md`: no Go toolchain and no module; a need is met by
   shell, Docker Compose, and a mise-pinned standard tool before anything heavier, and a host holds
   only what its rows serve.
