@@ -1,8 +1,8 @@
 # goal · frontier-models
 
-- **State:** idle
-- **Task:** none
-- **Branch:** none
+- **State:** building
+- **Task:** route-preference
+- **Branch:** route-preference
 
 ## Tasks
 
@@ -10,6 +10,127 @@
 2. [x] torii-frontier
 3. [x] post-quantum-rekey
 4. [ ] route-preference
+
+## Task brief · route-preference
+
+**Problem**
+
+`frontier` has no fallback: when Azure fails, its clients get Azure's error. `agent` prefers
+local with Azure behind it; the goal asks for the reverse order too, chosen by the client.
+Separately, the vLLM and GuideLLM pins trail their latest releases, held only because no row was
+measured on them. The architect ruled that a pin is never held for that reason: each row records
+the release its measurements ran on, and each update is checked by a smoke test and a short bench
+level per row.
+
+**Behaviors**
+
+1. The rows run vLLM v0.35.0, and the audio image is built on v0.35.0's ROCm base. Currency
+   reports neither behind.
+2. frontier's rewrite drops every request field that vLLM v0.35.0 defines and OpenAI's API does
+   not.
+3. The bench runs GuideLLM 0.9.0, and the per-level table reads its result files with the same
+   figures as before for the same inputs.
+4. `agent` answers from its row first and from its Azure deployment when the row is down or
+   refusing, as today. `frontier` answers from gpt-5.2 first and from the agent row behind it.
+   Both aliases are always active, and a consumer picks Azure-first or local-first by the alias it
+   calls. There is no gateway-side setting.
+5. `frontier` falls back to the agent row when Azure sends no reply, a 5xx, a 429, a 401 or a
+   403. A 400 from Azure, whether a refused parameter or a content filter, reaches the client
+   unchanged.
+6. The request that meets Azure's failure is itself answered by the agent row: Azure is evicted
+   on its first failure, and the request is retried once, 20 ms later.
+7. On the agent row, a frontier request carries the model name `agent` and its key class's vLLM
+   priority. It draws on frontier's own request buckets, and frontier's rewrite is not applied to
+   it.
+8. Every reply from `agent` or `frontier` carries `x-gateway-side`, `local` or `azure`. A reply
+   from the alias's second side also carries `x-gateway-overflow` naming that side, so frontier's
+   local replies carry `local`. The access log records the side of every request.
+9. vision, audio and embedding are unchanged: local first, with the overflow switches as today.
+10. The render accepts an alias whose first group is an Azure deployment with a row behind it,
+    and fills that row's host and port from the row's own alias, so the alias-to-host map keeps
+    one home. It still refuses everything it refuses today for an alias with no row, and refuses
+    a fallback row the profiles don't hold.
+11. `hosting gateway smoke` runs the documented smoke on gb10-2: stack status, each alias's
+    `/models`, one minimal request per alias under the bulk key, those requests in the request
+    log, and the stats scrape in Mimir. It names each failure and exits nonzero on any.
+12. A short bench level per row, about two minutes at the row's load target, runs through the
+    cell runner. It reports whether the row holds its recorded figure at that level, within the
+    host's run noise, with the row's floor met. When it holds, the row's `measured_vllm` moves to
+    the running release.
+13. A pin is never held for want of a measurement.
+    - The upgrade convention moves the pin when currency reports a release. The update is
+      validated by the smoke and each row's short level, and a failure reverts the host to the
+      previous pin.
+    - The hosting-upgrades survey gives an engine release "take" unless its notes name a breaking
+      change for a row or a watch entry blocks it.
+    - Full re-measurement stays owed, listed by `hosting profile stale`, but never blocks.
+    - The standards carry the rule.
+14. On the audio row, the image is built without `MIOPEN_FIND_MODE=FAST` and audio of 10 s or
+    more is probed. If the probe passes, the setting stays dropped. If it fails, FAST is restored
+    and the failure is recorded. Either way, the findings and the watch entry carry the result.
+15. An on-demand mock harness, run as its own mise task and not part of the check, starts the
+    rendered config on the pinned agentgateway image against mock rows and a mock Azure. It
+    asserts:
+    - frontier's fallback for each of no reply, 5xx, 429, 401 and 403;
+    - no fallback on 400;
+    - the retry carrying the failing request;
+    - the side and overflow headers;
+    - agent's overflow with its row refusing.
+16. Live, on gb10-2 against the upgraded agent row: frontier with Azure unreachable answers from
+    local, and agent with its row stopped answers from Azure. Both are recorded in a findings
+    cell, `gateway-route-preference`.
+
+**Test seams**
+
+- The render's tests against the fixture profiles and key list (behaviors 7–10).
+- The gateway group's tests through the stubbed docker, fnox and tailscale (behavior 11).
+- The cell runner's and per-level table's tests with GuideLLM stubbed, plus a GuideLLM 0.9.0
+  result from its own mock server (behaviors 3 and 12).
+- The mock harness on the pinned image (behaviors 4–8 and 15).
+- Live: findings cells on the hosts (behaviors 1, 12, 14 and 16).
+
+**Slices**
+
+1. **vLLM v0.35.0.** The pin, the audio image's base and digest, frontier's list of vLLM-only
+   fields regenerated at v0.35.0, and the fixtures. Done when currency reports only GuideLLM and
+   the check passes.
+2. **GuideLLM 0.9.0.** The bench pin, with the per-level table checked against a 0.9.0 result
+   from GuideLLM's mock server. Done when currency exits 0 and the check passes.
+3. **The upgrade rule.** The convention's verdict, engine pass and adoption record; the survey's
+   "take"; the standards line; the bench's version noted where it is recorded.
+4. **The short bench level** per row, with the rule that moves `measured_vllm` (behavior 12).
+5. **`hosting gateway smoke`** (behavior 11).
+6. **frontier with a fallback row.** The render's acceptance of an alias with Azure first and a
+   row behind; frontier's agent-row group, health, retry and priority; the side header, the
+   overflow marker and the access-log field on agent and frontier (behaviors 4–10). Updated in
+   the same slice: the gateway document's requirements, Frontier, the section on an alias with no
+   row, Azure's own errors and the smoke; and the gateway, engines and README notes.
+7. **The mock harness** (behavior 15).
+8. **The host step.** `hosting engine update` on gb10-1, gb10-2, framework and framework-2 from
+   the task's branch, then the smoke and each row's short level. Each row that holds moves its
+   `measured_vllm`. A failure reverts that host to v0.34.0 and stops the task for the architect.
+   Done with a findings cell.
+9. **The live route cell** on gb10-2, rendered from the task's branch against the upgraded agent
+   row (behavior 16).
+10. **The gfx1151 probe** on framework (behavior 14). It doesn't block shipping.
+
+**Out of scope**
+
+- A gateway-side route setting, a route verb, or a request header that chooses the side.
+- Changes to vision's, audio's or embedding's routes.
+- Full re-measurement of the rows on v0.35.0, which stays owed through `hosting profile stale`.
+- Running the mock harness inside `mise run check`.
+- Load cells for the fallback.
+- A newer frontier model.
+
+**Door**
+
+Two-way. Each host returns to v0.34.0 with the previous pin and the same update, and a render
+restores the gateway's routes. No release is tagged.
+
+## Progress
+
+slices 0/10 committed · standards — · spec — · editor —
 
 ## Decisions
 
@@ -19,6 +140,23 @@
 - post-quantum-rekey: the old age identity is gone from the laptop and gb10-2, and the architect
   replaced every copy of the old backup with the new one, so nothing the old keys protected can be
   decrypted. The goal may sync after `route-preference`.
+- route-preference: there is no gateway route setting. A consumer picks its route by alias:
+  `agent` is local first with Azure behind it, and `frontier` is Azure first with the agent row
+  behind it, both always active. That meets the goal criterion's "runtime setting". Rejected: a
+  committed per-alias side file, a `hosting gateway route` verb, and a request header.
+- route-preference: only agent and frontier have both orders. vision, audio and embedding stay
+  local first.
+- route-preference: frontier falls back to the agent row on no reply, 5xx, 429, 401 or 403, and
+  never on 400. The failing request itself is retried once on local, and Azure is evicted on its
+  first failure.
+- route-preference: every agent and frontier reply carries `x-gateway-side: local|azure`.
+  `x-gateway-overflow` marks a reply from the alias's second side and names that side.
+- route-preference: a pin is never held for want of a measurement. Each row's `measured_vllm`
+  records the release its measurements ran on. A vLLM update is validated by `hosting gateway
+  smoke` and one short bench level per row, and full re-measurement stays owed through
+  `hosting profile stale` without blocking.
+- route-preference: the fallback's proof is an on-demand mock harness outside the check, plus
+  live findings cells. Rejected: running agentgateway inside `mise run check`.
 
 ## Pending edits
 
@@ -36,3 +174,10 @@
   upgrade` moves the mise pins before the Go modules, as architecture's `rolling-currency.md` says, and
   also moves the workflows' action pins and the `compose/*/Dockerfile` pins, which `mise run currency`
   reports and `upgrade` leaves. capstone-mikoshi's `scripts/currency.sh upgrade` does both.
+- standards-lab · context/ai-hosting.md, "The gateway" and "Overflow to Azure AI Foundry": frontier
+  is Azure first and falls back to the agent row on Azure's no reply, 5xx, 429, 401 or 403; a
+  consumer picks local-first or Azure-first by alias, `agent` or `frontier`; every agent and
+  frontier reply carries `x-gateway-side`, and frontier's local replies carry `x-gateway-overflow:
+  local`; "The layout": the table reads the profiles on vLLM v0.35.0.
+- architecture · principles/rolling-currency.md, "A held pin": add that a pin is never held for
+  want of a measurement, and that the release it was measured on is recorded instead.
