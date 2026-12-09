@@ -33,5 +33,6 @@ each run from a restarted row, on the second-half rate the row's peak is read on
 ## Watch items
 
 - [A gfx1151 MIOpen find database in vLLM's ROCm image](../watch.md#a-gfx1151-miopen-find-database-in-vllms-rocm-image):
-  the audio row's image sets `MIOPEN_FIND_MODE=FAST` until the ROCm image ships a gfx1151 find
-  database, and an engine move to a release that does reruns the audio probe without it.
+  adopted at vLLM v0.35.0, whose ROCm image ships the gfx1151 find database: the audio row's image
+  dropped `MIOPEN_FIND_MODE=FAST` after the audio probe passed without it
+  ([audio-miopen-rocm-10.1](../findings/audio.md#audio-miopen-rocm-101)).

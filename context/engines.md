@@ -14,8 +14,7 @@ The engine files carry no source comments; this list cites each one's spike sour
   - `lib/row.sh` and `lib/engine.sh`, from `host/vllm.sh` and `host/engines.sh`;
   - `lib/vllm.env`, from `host/vllm.env`;
   - the four standing rows, from `host/vllm-rows`;
-  - the audio image, from `host/vllm-rocm-audio/Dockerfile`; its `MIOPEN_FIND_MODE=FAST` is
-    ai-hosting's own;
+  - the audio image, from `host/vllm-rocm-audio/Dockerfile`;
   - `.shellcheckrc`.
 - The GB10's CDI preflight in `lib/engine.sh` comes from spike-ai-pipeline's
   `scripts/host-update-lib.sh` at `6a631f1`.
@@ -46,10 +45,16 @@ unload are not carried, since model management stays off the serving API, and ne
 ## The audio image
 
 The audio image, [`images/vllm-openai-rocm-audio`](../images/vllm-openai-rocm-audio/Dockerfile),
-sets `MIOPEN_FIND_MODE=FAST`, which skips MIOpen's live solver timing. That timing fails on the
-Framework's gfx1151: the base image turns off the direct and GEMM convolutions and ships no
-readable gfx1151 find database, so without FAST, Gemma 4's audio encoder fails on audio of 10 s or
-more.
+sets no MIOpen setting. It set `MIOPEN_FIND_MODE=FAST`, which skips MIOpen's live solver timing,
+until the probe on v0.35.0: that timing failed on the Framework's gfx1151 in v0.34.0's image, built on ROCm
+10.0, which turns off the direct and GEMM convolutions and ships no readable gfx1151 find database,
+so without FAST, Gemma 4's audio encoder failed on audio of 10 s or more. v0.35.0's image, on ROCm
+10.1, ships MIOpen's gfx1151 databases, and without FAST the row answered the probe whole and held
+its short level, so the image dropped the setting
+([audio-miopen-rocm-10.1](../docs/findings/audio.md#audio-miopen-rocm-101)). The shipped find
+database holds none of the encoder's convolution shapes: MIOpen times each live on its first
+request and keeps it in the user find database under the row's home, `~/.cache/vllm` on the host,
+so a later start reads it from there.
 
 The suite builds the image with `--provenance=false`. Under Docker's containerd image store, which
 the Framework uses, an image's ID covers the provenance attestation BuildKit attaches by default,
@@ -57,13 +62,13 @@ and that attestation differs on every build. With it, even a fully cached rebuil
 ID, and `engine update`, which replaces a row whose image ID differs, would replace the audio row
 on every run.
 
-- Every audio cell ran in the audio image, under FAST, and the row's cap follows its throughput on
-  docinfer's windows, with RTFx reported beside it ([audio findings](../docs/findings/audio.md)).
+- Every audio cell before [audio-miopen-rocm-10.1](../docs/findings/audio.md#audio-miopen-rocm-101)
+  ran in the audio image under FAST, and the row's cap follows its throughput on docinfer's windows,
+  with RTFx reported beside it ([audio findings](../docs/findings/audio.md)).
   The embedding row runs the stock ROCm image and takes no MIOpen setting: its long-input probe,
   512 tokens, passed on it ([findings](../docs/findings/embedding.md#e5-probes)).
-- The watch register's gfx1151 entry checks each vLLM ROCm image for a gfx1151 find database. Its
-  action drops FAST, or reports the failure upstream if the probe still fails without it
-  ([watch.md](../docs/watch.md#a-gfx1151-miopen-find-database-in-vllms-rocm-image)).
+- The watch register's gfx1151 entry, which waited on a gfx1151 find database in vLLM's ROCm image,
+  is adopted ([watch.md](../docs/watch.md#a-gfx1151-miopen-find-database-in-vllms-rocm-image)).
 
 ## The vLLM release
 
