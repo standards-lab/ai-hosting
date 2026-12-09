@@ -19,8 +19,8 @@ a throwaway key of its own.
 
 | Tool | Version |
 | --- | --- |
-| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), [gateway-key-aliases](#gateway-key-aliases), [gateway-frontier](#gateway-frontier), and [gateway-overflow-v1.8.1](#gateway-overflow-v181), v1.7.0 in every other cell |
-| vLLM | v0.34.0, each row as its class profile renders it |
+| agentgateway | `cr.agentgateway.dev/agentgateway`, the stack's pin: v1.8.1 in [torii-v1.8.1](#torii-v181), [gateway-key-aliases](#gateway-key-aliases), [gateway-frontier](#gateway-frontier), [gateway-overflow-v1.8.1](#gateway-overflow-v181), and [gateway-route-preference](#gateway-route-preference), v1.7.0 in every other cell |
+| vLLM | each row as its class profile renders it: v0.35.0 in [gateway-route-preference](#gateway-route-preference), v0.34.0 in every other cell |
 | GuideLLM | 0.8.1, in the bench environment ([bench/README.md](../../bench/README.md)) |
 | curl | 8.23.0, the laptop's |
 | jq | 1.8.2, the laptop's |
@@ -31,6 +31,7 @@ only through a DERP relay. The live parts of [torii-v1.8.1](#torii-v181),
 [gateway-key-aliases](#gateway-key-aliases), and [gateway-frontier](#gateway-frontier) probably ran
 over the relay too: the laptop's NetworkManager log has it joining that network at 16:20:56Z, before
 the first of them. No ping was recorded with those cells, so their path is inferred, not measured.
+[gateway-route-preference](#gateway-route-preference) ran over the relay, its ping recorded.
 
 ## gateway-buckets
 
@@ -1271,3 +1272,105 @@ Each row's return:
   It has no price for audio, whose two windows, of 281 audio and 76 text tokens each, come to
   $0.0060 at prices.azure.com's $10, $0.60, and $2.40 per 1M tokens of audio input, text input, and
   text output.
+
+## gateway-route-preference
+
+Both routes' fallbacks live on gb10-2 on 2026-12-09 from 15:51:48Z to 15:54:57Z: `frontier` with
+Azure unreachable answers from the agent row, and agent with its row stopped answers from Azure
+([the gateway document](../gateway.md#azures-own-errors)). **This is a functional check, not a load
+cell:** one request at a time, over a relay. The laptop was off the hosts' LAN: `tailscale ping
+gb10-2` answered via `DERP(iad)`, with "direct connection not established", before the check and
+after it. The relay adds to each latency below, and changes nothing else.
+
+The agent row on gb10-1 and the vision row on gb10-2 ran vLLM v0.35.0, as the branch's class
+profiles render them; gb10-2 had moved to it with `hosting engine update` just before. Both clones
+were at `eb6a07b`. On gb10-2, `hosting gateway render` at 15:51:48Z, then `hosting gateway up`,
+which recreated no container: Torii reloaded the config in place. `hosting gateway smoke` at
+15:51:57Z passed all 17 steps, and again at 15:54:52Z.
+
+The requests went from the laptop under the bulk key, from a script, `send.sh <name> <alias> <path>
+<body>`, which records the status, the time, the side and overflow headers, and the model:
+
+```sh
+printf 'Authorization: Bearer %s\n' "$(<bulk.key)" | curl -s --max-time 180 -H @- -H 'content-type: application/json' \
+  --data-binary @"$body" -D "out/$name.headers" -o "out/$name.body" -w '%{http_code} %{time_total}s' \
+  "http://gb10-2:3000/$alias/v1/$path"
+```
+
+Each body is "Say hi." with a bound of 16: `max_tokens` on chat, `max_output_tokens` on Responses.
+
+**Azure unreachable.** At 15:52:14Z the rendered `compose/torii/config.yaml`, which git ignores,
+had `frontier-azure`'s `hostOverride` replaced by `192.0.2.1:443`, an address reserved for
+documentation, which nothing answers; nothing committed changed, and `git status` in the clone
+listed nothing. Torii logged `loaded config` at 15:52:14.5Z. `hosting gateway render` at 15:52:51Z
+restored the committed render:
+
+```sh
+ssh gb10-2 'cd ~/ai-hosting/compose/torii && c=$(mktemp config.yaml.XXXXXX) &&
+  sed "/- name: frontier-azure/{n;s|hostOverride: .*|hostOverride: 192.0.2.1:443|}" config.yaml >"$c" &&
+  chmod 644 "$c" && mv "$c" config.yaml'
+```
+
+**The agent row stopped.** No other consumer's request was in the request log for the 15 minutes
+before, and the row had none in flight. A restart was armed on gb10-1 in case the check broke off,
+then disarmed once the row was back:
+
+```sh
+ssh gb10-1 "setsid nohup sh -c 'sleep 420; docker start vllm-agent' >/dev/null 2>&1 </dev/null &"
+ssh gb10-1 'docker stop vllm-agent'   # 15:53:12.9Z to 15:53:16.6Z
+ssh gb10-1 'docker start vllm-agent'  # 15:53:24.0Z; /health 200 at 15:54:31Z
+```
+
+In the order sent. Side and overflow are the reply's `x-gateway-side` and `x-gateway-overflow`;
+the attempt is the access log's `retry.attempt`, absent when the first attempt answered; the
+latency is curl's total; the tokens are prompt and completion:
+
+| Request | At | Status | Side | Overflow | Model | Attempt | Latency | Tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Both up** | | | | | | | | |
+| frontier, chat | 15:52:03Z | 200 | azure | | `gpt-5.2-2025-12-11` | | 1.26 s | 9, 5 |
+| frontier, Responses | 15:52:04Z | 200 | azure | | `gpt-5.2` | | 1.27 s | 9, 6 |
+| agent, chat | 15:52:05Z | 200 | local | | `agent` | | 0.58 s | 70, 16 |
+| **Azure unreachable** | | | | | | | | |
+| frontier, chat | 15:52:24Z | 200 | local | local | `agent` | 1 | 11.61 s | 70, 16 |
+| frontier, chat | 15:52:36Z | 200 | local | local | `agent` | | 0.59 s | 70, 16 |
+| frontier, Responses | 15:52:36Z | 200 | local | local | `agent` | | 0.62 s | 70, 16 |
+| **Committed render restored** | | | | | | | | |
+| frontier, chat | 15:52:57Z | 200 | azure | | `gpt-5.2-2025-12-11` | | 1.39 s | 9, 5 |
+| **Agent row stopped** | | | | | | | | |
+| agent, chat | 15:53:18Z | 200 | azure | azure | `gpt-oss-120b` | 2 | 0.95 s | 70, 16 |
+| agent, chat | 15:53:19Z | 200 | azure | azure | `gpt-oss-120b` | | 0.29 s | 70, 16 |
+| frontier, chat | 15:53:20Z | 200 | azure | | `gpt-5.2-2025-12-11` | | 1.43 s | 9, 5 |
+| **Agent row back** | | | | | | | | |
+| agent, chat | 15:54:35Z | 200 | local | | `agent` | | 0.90 s | 70, 16 |
+
+The request log's rows for the fallback requests, read from the stack's Postgres
+(`attributes_json`'s `route`, `http_status`, `side`, `overflow`, `retry.attempt`,
+`gen_ai.provider.name`, `gen_ai.response.model`, and `duration`):
+
+```text
+15:52:24.620 | default/frontier | 200 | local | local | 1 | custom | agent        | 11481ms
+15:52:36.255 | default/frontier | 200 | local | local |   | custom | agent        | 454ms
+15:52:36.898 | default/frontier | 200 | local | local |   | custom | agent        | 457ms
+15:53:18.993 | default/agent    | 200 | azure | azure | 2 | azure  | gpt-oss-120b | 832ms
+15:53:19.952 | default/agent    | 200 | azure | azure |   | azure  | gpt-oss-120b | 179ms
+```
+
+- **`frontier` falls back to the agent row when Azure can't be reached.** The request that met
+  the unreachable host was itself answered by the row, on the retry, 11.5 s in the gateway: the
+  connection's timeout, as [gateway-frontier](#gateway-frontier)'s mock gave 503 after 11 s before
+  the row stood behind it. The next requests, chat and Responses, went straight to the row, Azure
+  evicted, in under 0.5 s in the gateway. With the committed render back, Azure answered again.
+- **agent falls back to Azure when its row is stopped,** the first request on its third attempt,
+  after the row's two failed connections evicted it, as in
+  [gateway-overflow-v1.8.1](#gateway-overflow-v181); the next went to Azure directly. The first
+  request after the row's health came back was the row's.
+- **`frontier` is unaffected by a stopped agent row:** Azure answered, without `x-gateway-overflow`.
+- **The headers and the logs name the side.** Every reply from agent or `frontier` carried
+  `x-gateway-side`, and each second side's reply carried `x-gateway-overflow`: `local` from
+  `frontier`'s row, `azure` from agent's Azure. The access log and the request log both carry
+  `side` and `overflow`.
+- **No other consumer sent a request** from 15:35Z to the end. The stack was left on the committed
+  render, every alias answering the smoke, and the clones held no change.
+- **The spend was under $0.001:** the request log prices the window's `frontier` requests at
+  $0.00056 and agent's at $0.00004.

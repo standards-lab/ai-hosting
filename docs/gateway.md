@@ -591,6 +591,9 @@ route has a retry, its Azure provider a health policy, no timeout, and the chat 
 Before the agent row stood behind it, on a mock Azure, six requests in a row at each of 429, 503,
 500, and 401 all got the mock's reply, and when Azure couldn't be reached the gateway answered 503,
 `connection timed out`, after 11 s ([gateway-frontier](findings/gateway.md#gateway-frontier)).
+Live, with the agent row behind it, both routes fell back: `frontier` with Azure unreachable
+answered from the agent row, and agent with its row stopped from Azure
+([gateway-route-preference](findings/gateway.md#gateway-route-preference)).
 
 **The offline proof of the routes** is `mise run gateway-mocks`
 ([`scripts/gateway-mocks.sh`](../scripts/gateway-mocks.sh)). It runs the config as the render prints
