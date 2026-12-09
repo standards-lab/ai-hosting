@@ -36,12 +36,12 @@ the host or in a committed document. It runs:
 
 A survey reads the host's probe (pending updates, failed units, the system's other debt, and the
 running rows), `mise run currency` (the vLLM release, image tags, and digests), `mise run watch`
-(each entry's upstream), each row's flags, and on the gateway's host the gateway's config,
-against vLLM's release notes since the row's `measured_vllm`, as the configuration review in "The
-pin moves" reads them, model candidates for each alias the host serves, gated by the policy, and
-the state of model security: NIST CAISSI's and UK AISI's publications, and the methods and
-standards for detecting a backdoor or covert behavior in a model. It reads every source fresh: no research
-cache is kept. It gives each item one verdict:
+(each entry's upstream), each row's flags, and on the gateway's host the gateway's config, against
+vLLM's release notes since the row's `measured_vllm`, as the configuration review in "The pin moves"
+reads them, model candidates for each alias the host serves, gated by the policy, and the state of
+model security: NIST CAISSI's and UK AISI's publications, and the methods and standards for
+detecting a backdoor or covert behavior in a model. It reads every source fresh: no research cache
+is kept. It gives each item one verdict:
 
 - **verify**: only the host can settle it, so a measure takes it;
 - **take**: it needs no measurement, and goes with the host's next update, or, for an engine
@@ -71,18 +71,25 @@ separate blocker register.
 
 The pin, `VLLM_RELEASE` in [`lib/vllm.env`](../lib/vllm.env), moves to each release past it that
 `mise run currency` reports. A survey gives the release take unless its notes name a breaking
-change for a row, a flag, parser, or runner the row uses that the release removes or renames, or
+change for a row (a flag, parser, or runner the row uses that the release removes or renames) or
 a watch entry ([watch.md](watch.md)) blocks it. Either is hold, and its reason is the release's
 line in the `HOLDS` list in `mise.toml`'s `[env]` ([bench/README.md](../bench/README.md)); nothing
-else holds the pin, and no pin is held for want of a measurement. A stock image republished under
+else holds the pin. A stock image republished under
 the pin's tag is take on the same terms: the host's next `hosting engine update` pulls it, validated
 as below, and a failure returns the row to the digest it ran before.
 
 The move runs from a branch whose only change is the pin, with the list of vLLM's own fields that
 `frontier` drops regenerated ([the frontier rewrite](gateway.md#the-frontier-rewrite)). Each
-host's clone checks the branch out, `mise install` installs the tool versions the branch pins,
-`hosting engine update` replaces its rows on the release's image, and the update is validated, in
-this order, by:
+host's clone checks the branch out, `mise install` installs the tool versions the branch pins, and
+`hosting engine update` replaces its rows on the release's image. The second command reverts the
+host to the default branch and its pin:
+
+```sh
+cd ~/ai-hosting && git fetch && git switch <branch> && mise install && hosting engine update
+cd ~/ai-hosting && git switch main && mise install && hosting engine update
+```
+
+The update is validated, in this order, by:
 
 - **each row's short level**: about five minutes at the row's load target through the cell
   runner, [`bench/cell.sh`](../bench/cell.sh), which holds when the row stays up and serves the
@@ -114,25 +121,20 @@ setting that rests on it, and a new option worth adopting. The review is recorde
 findings cell; a change it finds is a settings check for a measure (see "What triggers a measure")
 or a gateway change of its own, and a removed option a row uses holds the pin, as above.
 
-```sh
-cd ~/ai-hosting && git fetch && git switch <branch> && mise install && hosting engine update
-cd ~/ai-hosting && git switch main && mise install && hosting engine update
-```
-
 A short level that holds prints the `hosting profile set` that moves the row's `validated_vllm` to
 the pin, which the branch commits; its `measured_vllm` stays.
 
 When the smoke and every short level hold, the pull request merges, and each host's clone returns
-to the default branch on the new pin. A failure reverts the host to the previous pin, the second
-command, on every host that took the branch, and the pull request doesn't merge; since
-`hosting engine update` deletes the image it replaced, the revert pulls the previous pin's image
-again, about 8 minutes on a gb10. The failure is a finding that names the row, the check, and its
+to the default branch on the new pin. A failure reverts every host that took the branch to the
+previous pin with the second command, and the pull request doesn't merge. Since `hosting engine
+update` deletes the image it replaced, the revert pulls the previous pin's image again, about 8
+minutes on a gb10. The failure is a finding that names the row, the check, and its
 figures, and a watch entry on the regression, which then blocks the release.
 
 Full re-measurement stays owed and never holds the move. Each row's `measured_vllm` keeps the
 release its measurements ran on, and each findings cell names the tool versions it ran on, so a
-row measured on an older release reads as such; `hosting profile stale` lists it, beside the
-release its short level last held on, its `validated_vllm`, and a measure re-measures it (see
+row measured on an older release reads as such. `hosting profile stale` lists it with its
+`validated_vllm`, the release its short level last held on, and a measure re-measures it (see
 "What triggers a measure").
 
 ## What triggers a measure
@@ -149,10 +151,9 @@ A measure takes the host's last survey to bench cells. It runs when that survey:
 
 `hosting profile stale` lists, read-only, each row whose `measured_vllm` is older than the pin in
 `lib/vllm.env`, by class and alias with its `validated_vllm`, and exits 0 whether it lists any or
-none. A listed row's
-settings rest on measurements of an older release than the one it runs, so the row is due
-re-measurement on the pin. The re-measurement is owed, never a hold on the pin, which has already
-moved.
+none. A listed row's settings rest on measurements of an older release than the one it runs, so
+the row is due re-measurement on the pin. The re-measurement is owed, never a hold on the pin,
+which has already moved.
 
 ## Measure's three passes
 

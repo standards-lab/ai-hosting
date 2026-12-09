@@ -8,7 +8,7 @@ suite, and no host installs it. The cells in `docs/findings/` run on it, and so 
 ## The environment
 
 The tools live in mise's `bench` environment, [`mise.bench.toml`](../mise.bench.toml), beside
-`mise.toml`: Python, GuideLLM 0.8.1 with its vision and audio extras, and MTEB, each pinned
+`mise.toml`: Python, GuideLLM 0.9.0 with its vision and audio extras, and MTEB, each pinned
 exactly. A command reads that file only with `MISE_ENV=bench` set, so `mise run check` never
 installs them and reads no network. `mise run currency` reads its pins with every other pin.
 Install it once, from the repository root:
@@ -54,7 +54,7 @@ its prompt and output tokens over all its turns, exceeds the context of the gb10
 row; a scenario is an agent scenario when its file is named `agent*.yaml`. Its tests, and those of
 `levels.jq`'s level names, are [`tests/bench.test.sh`](../tests/bench.test.sh).
 
-The rate sweep runs GuideLLM 0.8.1's built-in `sweep` profile: a synchronous level, then a
+The rate sweep runs GuideLLM's built-in `sweep` profile: a synchronous level, then a
 throughput level, then constant rates spaced evenly from the synchronous level's request rate to
 the throughput level's, the last at the throughput rate. Its `sweep_size` of 16 counts every level,
 so 14 are constant. It holds at most 16 requests in flight, the row's load target, at every
@@ -181,7 +181,7 @@ each row naming its file, its source's sha256, and its file's sha256.
 The scenarios send docinfer's request shape. A vision request asks for at most 2,048 tokens with
 Gemma 4's card sampling, `temperature` 1.0, `top_p` 0.95 and `top_k` 64; an audio request for at
 most 512 at `temperature` 0. Neither sets `ignore_eos`, so a reply ends where the model ends it, as
-docinfer's do. GuideLLM 0.8.1 re-encodes each page as a JPEG before it sends it, where docinfer
+docinfer's do. GuideLLM re-encodes each page as a JPEG before it sends it, where docinfer
 sends the PNG, and streams each reply, where docinfer doesn't; a level's token counts are the
 same either way.
 
@@ -397,20 +397,20 @@ MISE_ENV=bench mise exec -- bench/cell.sh --host <host> --alias <alias> --scenar
   [--gateway <host> [--row-down]] [--client <host>] <level>[:<rows>]...
 ```
 
-The host goes by its short name, and the alias names the row in the class profiles, which give
-its port and its model's tokenizer, the base model's when the profile names one. Each level is a
-whole number, a count of streams on a concurrent scenario and requests a second on a constant one,
-given in the order the levels run, with no level twice. For a scenario that reads a JSON file, a
-level also gives the count of rows it takes, `<level>:<rows>`: each level takes the rows after the
-previous level's, written to `<dir>/<cell>-<level>.jsonl`. Every level draws its synthetic text
-and images from seeds set to its level. Each level writes GuideLLM's JSON to
-`<dir>/<cell>-<level>.json`, without each request's body, its `request_args`, which holds the
-request's inputs whole, a page or a window encoded in it, and which `levels.jq` doesn't read;
-`<dir>` defaults to the untracked `.state/bench/`. `--seconds <n>`
-runs each level for at most `n` seconds in place of the scenario's duration, keeping its other
-constraints, so rows run beside another row's longer levels hold their load as long
-([the standing layout cell](../docs/findings/vision.md#layout)). `--requests <n>` sets each
-level's request count the same way, in place of the scenario's `max_requests`.
+The host goes by its short name, and the alias names the row in the class profiles, which give its
+port and its model's tokenizer, the base model's when the profile names one. Each level is a whole
+number, a count of streams on a concurrent scenario and requests a second on a constant one, given
+in the order the levels run, with no level twice. For a scenario that reads a JSON file, a level
+also gives the count of rows it takes, `<level>:<rows>`: each level takes the rows after the
+previous level's, written to `<dir>/<cell>-<level>.jsonl`. Every level draws its synthetic text and
+images from seeds set to its level. Each level writes GuideLLM's JSON to
+`<dir>/<cell>-<level>.json`, without each request's body, its `request_args`: that field holds the
+request's inputs whole, a page or a window encoded in it, and `levels.jq` doesn't read it. `<dir>`
+defaults to the untracked `.state/bench/`. `--seconds <n>` runs each level for at most `n` seconds
+in place of the scenario's duration, keeping its other constraints, so rows run beside another row's
+longer levels hold their load as long ([the standing layout
+cell](../docs/findings/vision.md#layout)). `--requests <n>` sets each level's request count the same
+way, in place of the scenario's `max_requests`.
 
 `--gateway <host>` sends the load through the gateway on that host instead of to the row: to
 `http://<host>:3000/<alias>`, with the key in the environment's `AI_GATEWAY_TOKEN`, which the
@@ -453,8 +453,8 @@ runs from the repository root in the bench environment, against a row restarted 
 cell, from a clone on the branch the hosts run:
 
 ```sh
-MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell> [--output <dir>] \
-  [--client <host>]
+MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell> \
+  [--output <dir>] [--client <host>]
 ```
 
 The short level is one level of the row's scenario at its load target, run through the cell
@@ -466,20 +466,20 @@ constant one, read from the row's `load.target`.
 Each level runs about five minutes, long enough to read a figure on. Vision's runs 570 s: at its
 load target a dense page's latency median is 136 s
 ([dense-1120-high](../docs/findings/vision.md#dense-1120-high)), so each stream finishes about four
-pages, within ten minutes. A JSON scenario's rows outnumber the requests its level
-sends, so the level never runs out of input.
+pages, within ten minutes. A JSON scenario's rows outnumber the requests its level sends, so the
+level never runs out of input.
 
 The row holds when it stays up and serves the level: its `/health` answers before and after the
-level, the level has a successful request, and no request failed, GuideLLM's errored count being
-0. The requests in flight when the level's duration ends, GuideLLM's incomplete count, are cut by
-the duration, not failed. A release is kept for more than its performance, so the level's figures
-are recorded and never judged: it prints the level's row of the `levels.jq` table, its floor
-verdict among them, and the requests successful, failed, and in flight, for the update's findings
-cell. A target the figures must meet waits for a longer history of them across releases.
+level, the level has a successful request, and no request failed (GuideLLM's errored count is 0).
+The requests in flight when the level's duration ends, GuideLLM's incomplete count, are cut by the
+duration, not failed. The level's figures are recorded and never judged
+([the pin moves](../docs/upgrades.md#the-pin-moves)): the script prints the level's row of the
+`levels.jq` table, its floor verdict among them, and the requests successful, failed, and in
+flight, for the update's findings cell.
 
-When the row holds it prints the command that moves the row's `validated_vllm` to the vLLM pin in
-`lib/vllm.env`, `HOSTING_CLASS=<class> hosting profile set <alias> validated_vllm=<release>`, run
-in the clone that commits it, and exits 0; otherwise it names the failed requests or the
+When the row holds, the script prints the command that moves the row's `validated_vllm` to the vLLM
+pin in `lib/vllm.env`, `HOSTING_CLASS=<class> hosting profile set <alias> validated_vllm=<release>`,
+run in the clone that commits it, and exits 0; otherwise it names the failed requests or the
 unanswered `/health`, exits 1, and moves nothing. A row down before the level runs no level. The
 row's `measured_vllm` stays the release of its last full measurement.
 
@@ -505,23 +505,23 @@ The cell runner takes the option, and runs every level of a cell the same way. O
 one container on the client from the stock Python image [`client.env`](client.env) pins, which `mise
 run currency` reads, and installs in it the GuideLLM release and extras `mise.bench.toml` pins, with
 FFmpeg for the audio extra, jq for the result, and PyTorch's CPU build, since GuideLLM computes
-nothing on a GPU. The container takes the host's network, and the row's host at the address the host
-resolves it to, since Docker's resolver can give a container another address for a short name, one
-the row doesn't answer on; so it reaches the row as the host does. Each level copies the scenario
-and its rows to a temporary directory on the client, with the files the rows name, such as
-docinfer's pages and windows, their paths moved under the container's `/bench`, runs GuideLLM there
-against the row, and copies its result JSON back to `<dir>/<cell>-<level>.json`, where `levels.jq`
-reads it as a local run's; the requests' bodies are dropped on the client, so only the figures cross
-back. The copies cross the relay, which slows them and measures nothing. When the cell ends, failed
-or not, it removes the container, the directory, and the image if the cell pulled it, so the client
-keeps nothing; it prints each command that changes the client before running it.
+nothing on a GPU. The container uses the client's network, and maps the row's host name to the
+address the client resolves it to, since Docker's resolver can give a container another address for
+a short name, one the row doesn't answer on; so the container reaches the row as the client does.
+
+Each level copies the scenario and its rows to a temporary directory on the client, with the files
+the rows name, such as docinfer's pages and windows, their paths moved under the container's
+`/bench`. It runs GuideLLM there against the row, drops the requests' bodies on the client, and
+copies the result JSON back to `<dir>/<cell>-<level>.json`, where `levels.jq` reads it as a local
+run's. The copies cross the relay, which slows them and measures nothing. When the cell ends,
+failed or not, the runner removes the container, the directory, and the image if the cell pulled
+it, so the client keeps nothing. It prints each command that changes the client before running it.
 
 Before the client's first change, the runner also exits 2 on a client that is the row's host, a
 client with `--gateway`, a file the levels' rows name that is missing, a client that doesn't answer
 over ssh with a Docker it can use, a client whose `tailscale ping` to the row's host doesn't answer
 direct, a client that doesn't resolve the row's host, and a pin `client.env` or `mise.bench.toml`
-doesn't give. Its tests are in
-[`tests/cell.test.sh`](../tests/cell.test.sh).
+doesn't give. Its tests are in [`tests/cell.test.sh`](../tests/cell.test.sh).
 
 ## The vision probe
 

@@ -45,16 +45,16 @@ unload are not carried, since model management stays off the serving API, and ne
 ## The audio image
 
 The audio image, [`images/vllm-openai-rocm-audio`](../images/vllm-openai-rocm-audio/Dockerfile),
-sets no MIOpen setting. It set `MIOPEN_FIND_MODE=FAST`, which skips MIOpen's live solver timing,
-until the probe on v0.35.0: that timing failed on the Framework's gfx1151 in v0.34.0's image, built on ROCm
-10.0, which turns off the direct and GEMM convolutions and ships no readable gfx1151 find database,
-so without FAST, Gemma 4's audio encoder failed on audio of 10 s or more. v0.35.0's image, on ROCm
-10.1, ships MIOpen's gfx1151 databases, and without FAST the row answered the probe whole and held
-its short level, so the image dropped the setting
+sets no MIOpen setting. Until the probe on v0.35.0 it set `MIOPEN_FIND_MODE=FAST`, which skips
+MIOpen's live solver timing. That timing failed on the Framework's gfx1151 in v0.34.0's image, built
+on ROCm 10.0, which turns off the direct and GEMM convolutions and ships no readable gfx1151 find
+database, so without FAST, Gemma 4's audio encoder failed on audio of 10 s or more. v0.35.0's image,
+on ROCm 10.1, ships MIOpen's gfx1151 databases, and without FAST the row answered the probe whole
+and held its short level, so the image dropped the setting
 ([audio-miopen-rocm-10.1](../docs/findings/audio.md#audio-miopen-rocm-101)). The shipped find
-database holds none of the encoder's convolution shapes: MIOpen times each live on its first
-request and keeps it in the user find database under the row's home, `~/.cache/vllm` on the host,
-so a later start reads it from there.
+database holds none of the encoder's convolution shapes: MIOpen times each live on its first request
+and keeps it in the user find database under the row's home, `~/.cache/vllm` on the host, so a later
+start reads it from there.
 
 The suite builds the image with `--provenance=false`. Under Docker's containerd image store, which
 the Framework uses, an image's ID covers the provenance attestation BuildKit attaches by default,
@@ -72,20 +72,22 @@ on every run.
 
 ## The vLLM release
 
-`lib/vllm.env` pins v0.34.0, the release current when `hosts` built, with the rows' flags
-unchanged. The four rows ran together on it, each matching its row alone except vision at 32
-streams, which decoded no slower yet finished 3–4% fewer pages in the second half ([the layout
-cell](../docs/findings/vision.md#layout)).
+`lib/vllm.env` pins v0.35.0. Each row's short level held on it, and each row's KV cache on it is
+in [vllm-v0.35.0](../docs/findings/gateway.md#vllm-v0350). The rows' full measurements ran on
+v0.34.0, the release current when `hosts` built, with the rows' flags unchanged, and `hosting
+profile stale` lists the re-measurement each row owes. The four rows ran together on v0.34.0, each
+matching its row alone except vision at 32 streams, which decoded no slower yet finished 3–4% fewer
+pages in the second half ([the layout cell](../docs/findings/vision.md#layout)).
 
-The Framework's gfx1151 runs v0.34.0's extensible KV cache, which sizes a row's KV cache from the
-memory free after warmup, and doesn't take the fallback to the profiling estimate that a driver
+On v0.34.0 the Framework's gfx1151 ran the extensible KV cache, which sizes a row's KV cache from
+the memory free after warmup, and doesn't take the fallback to the profiling estimate that a driver
 without virtual memory support takes (spike-model-engines `docs/engines/vllm/update.md` at
 `90fac78`, "v0.34.0's KV cache"). The audio row's start on `framework` at 2026-11-26T12:53:19Z
 logged `16472 KV cache blocks (16.09 GiB) fit within the requested 33.6 GiB` and then `Extended KV
 cache to 16472 blocks (16.09 GiB)`; the container's log holds four starts from 10:15:56Z, each with
 the same line and none with a line disabling the extensible cache. The embedding row on
-framework-2 logs `Disabling the extensible KV cache: the model has no KV cache` at each start, its
-last at 2026-11-26T10:56:59Z: an encoder model's estimate, not the driver's fallback.
+framework-2 logged `Disabling the extensible KV cache: the model has no KV cache` at each start,
+its last at 2026-11-26T10:56:59Z: an encoder model's estimate, not the driver's fallback.
 
-A candidate release runs off the pin from a branch that moves it, checked out on the host
+A new release runs from a branch that moves the pin, checked out on each host
 ([upgrades.md](../docs/upgrades.md#the-pin-moves)).

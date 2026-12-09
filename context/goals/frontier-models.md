@@ -129,7 +129,7 @@ restores the gateway's routes. No release is tagged.
 
 ## Progress
 
-slices 7/10 committed (1–7; slice 4 reworked as 045ed92) · slices 10/10 committed · standards — · spec — · editor —
+slices 10/10 committed · standards done (86bbb0c, c9dfdb3) · spec done, no behavior gaps · editor done
 - editor notes, slice 1: docs/gateway.md "The frontier rewrite" → "at v0.35.0 against openai-python v3.66.0" (list unchanged); context/engines.md, context/README.md, findings Tools table still say v0.34.0.
 - editor notes, slice 2: bench/README.md names GuideLLM 0.8.1 (lines 11, 57 stale; 113, 184, 303 describe 0.8.1 behavior, check against 0.9.0).
 - editor notes, slice 3: docs/hosts/framework.md:37 and framework-2.md:38 still speak of "an engine move".
@@ -146,38 +146,15 @@ slices 7/10 committed (1–7; slice 4 reworked as 045ed92) · slices 10/10 commi
 - escalation, slice 8 (off the LAN): (b) run the short levels from inside the LAN through a throwaway GuideLLM 0.9.0 container on a host other than the row's, removed after; `bench/short.sh` gains that mode. Slice 10 runs over the relay (single requests).
 - slice 8 done (4cead09, 58247a5, 325a392, 75190dd): `--client <host>` runs a level from a throwaway container on another host; all four levels held from inside the LAN (agent 40/0, vision 107/0, audio 576/0, embedding 23,284/0); every row `validated_vllm = v0.35.0`; smoke 17/17 at 18:01:15Z; findings cell `vllm-v0.35.0`. Results now drop GuideLLM's `request_args` (request bodies).
 - slice 10 done (e053de2, d13aa6b): the audio image drops `MIOPEN_FIND_MODE=FAST`; the 10/30/60/120 s probe passed and the audio level held (575/0) on it; cell `audio-miopen-rocm-10.1`; the gfx1151 watch entry is marked adopted and kept (the register's rule would delete it).
+- architect ruling, slice 8: each GuideLLM result drops each request's body (`request_args`), on the client before the copy back and on a local run (325a392); the existing `.state/bench/` results were trimmed the same way, 24 GB to 8.4 GB, every table unchanged.
 
 ## Decisions
 
-- post-quantum-rekey: the architect settled what `route-preference` builds, as aligned for another
-  platform that uses agentgateway. `agent` is local first and falls back to Azure, as today. `frontier`
-  is Azure first and falls back to local. A runtime setting adjusts the active route.
 - post-quantum-rekey: the old age identity is gone from the laptop and gb10-2, and the architect
   replaced every copy of the old backup with the new one, so nothing the old keys protected can be
   decrypted. The goal may sync after `route-preference`.
-- route-preference: there is no gateway route setting. A consumer picks its route by alias:
-  `agent` is local first with Azure behind it, and `frontier` is Azure first with the agent row
-  behind it, both always active. That meets the goal criterion's "runtime setting". Rejected: a
-  committed per-alias side file, a `hosting gateway route` verb, and a request header.
-- route-preference: only agent and frontier have both orders. vision, audio and embedding stay
-  local first.
-- route-preference: frontier falls back to the agent row on no reply, 5xx, 429, 401 or 403, and
-  never on 400. The failing request itself is retried once on local, and Azure is evicted on its
-  first failure.
-- route-preference: every agent and frontier reply carries `x-gateway-side: local|azure`.
-  `x-gateway-overflow` marks a reply from the alias's second side and names that side.
-- route-preference: a pin is never held for want of a measurement. Each row's `measured_vllm`
-  records the release its measurements ran on. A vLLM update is validated by `hosting gateway
-  smoke` and one short bench level per row, and full re-measurement stays owed through
-  `hosting profile stale` without blocking.
-- route-preference: an update is validated by stability, not performance. A row's short level holds
-  when it serves at load target without failed requests; its figures are recorded, never gated,
-  until a longer history sets targets.
-- route-preference: a row's short level, when it holds, moves its `validated_vllm`;
-  `measured_vllm` keeps the last full measurement, and `hosting profile stale` lists the rows whose
-  full measurement trails the pin.
-- route-preference: the fallback's proof is an on-demand mock harness outside the check, plus
-  live findings cells. Rejected: running agentgateway inside `mise run check`.
+- route-preference: kept the gfx1151 watch entry in `docs/watch.md` as adopted, though the
+  register deletes an entry whose state is final once the project has acted on it.
 
 ## Pending edits
 
@@ -199,6 +176,11 @@ slices 7/10 committed (1–7; slice 4 reworked as 045ed92) · slices 10/10 commi
   is Azure first and falls back to the agent row on Azure's no reply, 5xx, 429, 401 or 403; a
   consumer picks local-first or Azure-first by alias, `agent` or `frontier`; every agent and
   frontier reply carries `x-gateway-side`, and frontier's local replies carry `x-gateway-overflow:
-  local`; "The layout": the table reads the profiles on vLLM v0.35.0.
+  local`. "The layout": its first paragraph's "overflow to Azure is the only fallback" gains
+  frontier's fallback to the agent row, and the table reads the profiles' measurements on vLLM
+  v0.34.0 while the rows run v0.35.0, each validated there by its short level
+  (`docs/findings/gateway.md#vllm-v0350`). "What `ai-hosting` holds": the upgrade convention moves
+  the vLLM pin to each release, validated by `hosting gateway smoke` and each row's short level,
+  and owes full re-measurement without holding the pin (`docs/upgrades.md#the-pin-moves`).
 - architecture · principles/rolling-currency.md, "A held pin": add that a pin is never held for
   want of a measurement, and that the release it was measured on is recorded instead.

@@ -325,11 +325,12 @@ and
   `therock-10.0` tag doesn't hold the merge (its compare is diverged); `therock-10.1` and
   `therock-10.2` do. vLLM v0.34.0 built its ROCm image on `ROCM_SDK_VERSION=10.0.0`, before the
   databases; v0.35.0 builds it on ROCm 10.1, whose MIOpen 3.6.1 ships `gfx115128.HIP.fdb.txt` and
-  `gfx115128.db.txt` under `_rocm_sdk_libraries/share/miopen/db`, readable in the audio image. Upstream, the gfx1151 database still reports 658 find-database
-  workspace mismatches once its DBSync test runs (rocm-libraries#16420). #15618, merged 2026-12-01
-  at `ee77f6d`, refreshes the shipped gfx1151 databases with newer measurements; `therock-10.2`
-  doesn't hold it. vllm#37472 reported vLLM hanging on gfx1151 for want of a solver database, and
-  was closed after a maintainer served a nightly image there.
+  `gfx115128.db.txt` under `_rocm_sdk_libraries/share/miopen/db`, readable in the audio image.
+  Upstream, the gfx1151 database still reports 658 find-database workspace mismatches once its
+  DBSync test runs (rocm-libraries#16420). #15618, merged 2026-12-01 at `ee77f6d`, refreshes the
+  shipped gfx1151 databases with newer measurements; `therock-10.2` doesn't hold it. vllm#37472
+  reported vLLM hanging on gfx1151 for want of a solver database, and was closed after a maintainer
+  served a nightly image there.
 - **Upstream:**
   - `upstream ROCm/rocm-libraries#10050 = merged` the gfx1151 and gfx1200 system databases.
   - `upstream ROCm/rocm-libraries#16420 = open` gfx1151's find-database workspace mismatches.

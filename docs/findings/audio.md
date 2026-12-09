@@ -378,12 +378,12 @@ cd ~/ai-hosting && git pull && mise install && mise exec -- bin/hosting engine u
 ```
 
 It built `ai-hosting/vllm-openai-rocm-audio:v0.35.0`,
-`sha256:b5db66101e85f5ba38f0964c46144c98e3873ce90cf4bf5683c4351d1e935459`,
-on `vllm/vllm-openai-rocm:v0.35.0@sha256:6735b43d…`, its decoder layer cached, against
-`sha256:dfa5a51a…` with FAST ([vllm-v0.35.0](gateway.md#vllm-v0350)). The row started at
-18:10:55Z with no `MIOPEN_FIND_MODE` in its environment; the base image's `MIOPEN_DEBUG_CONV_DIRECT=0`
-and `MIOPEN_DEBUG_CONV_GEMM=0` stay. Its KV cache held 485,343 tokens, as with FAST. The image's
-MIOpen ships `gfx115128.HIP.fdb.txt`, 4,998 entries, and `gfx115128.db.txt`, under
+`sha256:b5db66101e85f5ba38f0964c46144c98e3873ce90cf4bf5683c4351d1e935459`, on
+`vllm/vllm-openai-rocm:v0.35.0@sha256:6735b43d…`, its decoder layer cached, against
+`sha256:dfa5a51a…` with FAST ([vllm-v0.35.0](gateway.md#vllm-v0350)). The row started at 18:10:55Z
+with no `MIOPEN_FIND_MODE` in its environment; the base image's `MIOPEN_DEBUG_CONV_DIRECT=0` and
+`MIOPEN_DEBUG_CONV_GEMM=0` stay. Its KV cache held 485,343 tokens, as with FAST. The image's MIOpen
+ships `gfx115128.HIP.fdb.txt`, 4,998 entries, and `gfx115128.db.txt`, under
 `_rocm_sdk_libraries/share/miopen/db`, the watch entry's parity.
 
 **The probe.** Each of the four clips `bench/audio-clips.sh probe` writes went once, as

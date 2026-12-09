@@ -274,10 +274,10 @@ request log, which records each request's usage.
 ### Priority
 
 On the agent and vision rows' providers, and on `frontier`'s agent row provider,
-`ai.transformations` sets each request's vLLM `priority` from the key's class: 0 for interactive,
-10 for bulk. Those two rows run `--scheduling-policy
-priority` (their class profile), where a lower value is served first, so interactive work is taken
-ahead of bulk's waiting requests. Every typed request to the two rows carries it, Messages too.
+`ai.transformations` sets each request's vLLM `priority` from the key's class: 0 for interactive, 10
+for bulk. Those two rows run `--scheduling-policy priority` (their class profile), where a lower
+value is served first, so interactive work is taken ahead of bulk's waiting requests. Every typed
+request to the two rows carries it, Messages too.
 
 - The transformation sits on the row's provider, not the route, so a request Azure answers never
   carries it: each attempt of a retry starts again from the client's body, and the Azure provider
@@ -303,11 +303,11 @@ and neither row preempted a request
 
 On agent, vision, audio, and frontier, each key draws on a bucket of its own (`localRateLimit` keyed
 by `apiKey.name`), so one key's refusals leave another's untouched. A `frontier` request the agent
-row answers draws on `frontier`'s buckets, not agent's. The first conditional entry
-whose condition holds is the request's: bulk's 600 a minute, then every other key's 1,200. Each
-holds a full minute's worth at once and is refilled each minute. Neither binds in normal use: the
-heaviest bulk load the spike ran, vision at 20 concurrent, is about 1.9 requests a second, some 116
-a minute, and an interactive key's, the audio overhead cell, 64 requests in about 20 s
+row answers draws on `frontier`'s buckets, not agent's. The first conditional entry whose condition
+holds is the request's: bulk's 600 a minute, then every other key's 1,200. Each holds a full
+minute's worth at once and is refilled each minute. Neither binds in normal use: the heaviest bulk
+load the spike ran, vision at 20 concurrent, is about 1.9 requests a second, some 116 a minute, and
+an interactive key's, the audio overhead cell, 64 requests in about 20 s
 ([agentgateway.md][f-agentgateway], "The cap cells" and "Slice 2 · overhead"). In the spike, bulk
 was refused by its own bucket while another key kept answering on the same alias
 ([priority.md][f-priority], "bulk's bucket (behavior 14)"). On the live gateway, ai-hosting's bulk
@@ -383,7 +383,7 @@ first group is Azure, with no row to size one from.
 | audio | none | The last of 144 waiting windows waits about 71 s at 2.04 requests a second, then runs up to 35 s, the latency p90 at 48 streams, about 106 s ([audio-real-30s](findings/audio.md#audio-real-30s)); no timeout cuts it short |
 | agent | none | A turn at 12 sessions runs about 67 s, and 12 waiting add about one such round ahead of it ([agent-sessions](findings/agent.md#agent-sessions)); 8 prompts of 65,536 tokens at once took 214 s ([agent-capacity](findings/agent.md#agent-capacity)), so a queue of long sessions has no bound a timeout could be sized to, and none cuts it short |
 | embedding, `embedding-tokenize` | none | A request takes milliseconds |
-| frontier | none | Azure first, and agent's none behind it. A long reasoning reply that isn't streamed sends no headers until it is done, so any timeout would cut off the replies that cost the most. A mock reply held for 400 s came through whole ([gateway-frontier](findings/gateway.md#gateway-frontier)) |
+| frontier | none | Azure first, with the agent row behind it, which agent's route doesn't time out either. A long reasoning reply that isn't streamed sends no headers until it is done, so any timeout would cut off the replies that cost the most. A mock reply held for 400 s came through whole ([gateway-frontier](findings/gateway.md#gateway-frontier)) |
 
 Only vision's is set, the one route whose clients send long unstreamed requests at a known bound;
 with no timeout, no other route cuts a queued request short.
@@ -483,9 +483,9 @@ fails ([Azure's own errors](#azures-own-errors)). `agent` and `frontier` are bot
 a consumer picks local-first or Azure-first by the alias it calls; the gateway has no setting for
 it, and `frontier` has no switch in `overflow.toml`. Its Azure provider is otherwise built as the
 overflow's are ([Overflow](#overflow)): the same host, path prefix, TLS, and key. Its replies carry
-`x-gateway-side`, and its agent row's replies `x-gateway-overflow: local` ([the
-side](#overflow)). In the logs both Azure sides read provider `azure`; the route,
-`default/frontier`, and the access log's `side` and `overflow` tell them apart.
+the side headers ([Overflow](#overflow), "The side"). In the logs its Azure provider and the
+overflow's both read provider `azure`; the route, `default/frontier`, and the access log's `side`
+and `overflow` tell them apart.
 
 The row behind it is a provider of its own, `frontier-row`, at the agent row's host and port, with
 `model: agent`, the name the agent row serves. A request it answers carries its key class's vLLM
@@ -550,7 +550,7 @@ the requests in [gateway-frontier](findings/gateway.md#gateway-frontier).
 | a reasoning item in `input` with text and no encrypted content | dropped | The agent row gives its reasoning as text, which go-ai sends back (`resend_reasoning_text`). The deployment refuses it. Encrypted reasoning, its own form, goes through unchanged |
 
 **vLLM's own fields** are those its `ChatCompletionRequest` and `ResponsesRequest` define and
-OpenAI's request types don't: 49, at the rows' v0.34.0 against openai-python v3.65.0. They cover
+OpenAI's request types don't: 49, at the rows' v0.35.0 against openai-python v3.66.0. They cover
 every such field the bench scenarios and docinfer send. When the vLLM pin in `lib/vllm.env` moves,
 regenerate the list with [gateway-frontier](findings/gateway.md#gateway-frontier)'s commands and
 update the template: until the template lists a field vLLM adds, the deployment refuses it with a
@@ -868,10 +868,10 @@ address for it.
 - **The access log** adds four fields to every request's line: `retry_after`, the reply's
   `Retry-After`, the one place a client's 429 or 503 shows it; `overflow`, the reply's overflow
   marker; `side`, the reply's `x-gateway-side` on agent and `frontier`; and `key_name`, the
-  admitting key's consumer, absent on a 401. Each line goes to Torii's
-  stdout and, as an OTLP log record with the same fields, to Loki, where Grafana's Loki datasource
-  queries it; the record's body is the method, path, and status. No line holds prompt or completion
-  content: agentgateway logs none by default, and none of the four fields reads the body.
+  admitting key's consumer, absent on a 401. Each line goes to Torii's stdout and, as an OTLP log
+  record with the same fields, to Loki, where Grafana's Loki datasource queries it; the record's
+  body is the method, path, and status. No line holds prompt or completion content: agentgateway
+  logs none by default, and none of the four fields reads the body.
 - **The request log.** Every model request sent on to a row or to Azure also writes one row of
   `request_logs` in Postgres, which the UI's Logs and Analytics pages read; a request the gateway
   answers itself, such as `/models`, a 401, or a bucket's 429, writes none. `llm: metadata` stores
@@ -938,9 +938,8 @@ and the Collector's scrape of Torii's stats port in Mimir
 ([torii-smoke](findings/gateway.md#torii-smoke), with `frontier`'s request in
 [gateway-frontier](findings/gateway.md#gateway-frontier)). `frontier`'s is the one that spends Azure
 credit, under $0.0001 each time, and its bound is 16, since the deployment, its first group,
-refuses 1. The client
-tiers ([client-tiers](findings/gateway.md#client-tiers)) rerun only when a client's base URL or key
-changes.
+refuses 1. The client tiers ([client-tiers](findings/gateway.md#client-tiers)) rerun only when a
+client's base URL or key changes.
 
 ## Open gaps
 
