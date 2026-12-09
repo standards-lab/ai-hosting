@@ -16,9 +16,9 @@
 - post-quantum-rekey: the architect settled what `route-preference` builds, as aligned for another
   platform that uses agentgateway. `agent` is local first and falls back to Azure, as today. `frontier`
   is Azure first and falls back to local. A runtime setting adjusts the active route.
-- post-quantum-rekey: once its pull requests merge, gb10-2's clone returns to `main`, and the architect
-  removes the old age identity from the laptop and gb10-2 and destroys every copy of the old backup. The
-  goal doesn't sync until the architect confirms it.
+- post-quantum-rekey: the old age identity is gone from the laptop and gb10-2, and the architect
+  replaced every copy of the old backup with the new one, so nothing the old keys protected can be
+  decrypted. The goal may sync after `route-preference`.
 
 ## Pending edits
 
