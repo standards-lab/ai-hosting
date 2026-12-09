@@ -5,12 +5,13 @@
 # replaces the key the consumer holds and keeps its aliases. Validates the consumer's name, the
 # class, one the gateway's config template defines (interactive or bulk), the variable's name, the
 # aliases, each one the template routes, the consumer repository's fnox.toml, and the key list,
-# refusing a new key for a consumer the list already holds, and a rotate under a variable the
-# fnox.toml doesn't hold; then generates a 256-bit key, writes it with fnox, by stdin, into the
-# repository's fnox.toml as the variable, encrypted to that file's own age recipients, and writes
-# only its SHA-256 hash, class, and aliases into compose/torii/keys.toml (hosting_key_issue in
-# lib/key.sh). Runs on any host, the architect's laptop among them. Prints no key, and commits
-# nothing. See docs/gateway.md.
+# refusing a new key for a consumer the list already holds or under a variable the fnox.toml
+# already holds, and a rotate for a consumer the list doesn't hold or under a variable the fnox.toml
+# doesn't hold; then generates a 256-bit key, writes it with fnox, by stdin, into the repository's
+# fnox.toml as the variable, encrypted to that file's own age recipients, and writes only its
+# SHA-256 hash, class, and aliases into compose/torii/keys.toml (hosting_key_issue in lib/key.sh).
+# Runs on any host, the architect's laptop among them. Prints no key, and commits nothing. See
+# docs/gateway.md.
 set -euo pipefail
 
 # shellcheck source=lib/hosting.sh

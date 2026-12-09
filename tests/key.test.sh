@@ -26,7 +26,7 @@ root = true
 type = "age"
 
 [providers.age.recipients]
-laptop = "age1e264848005cx7h3cpzhlqcy0w5xq45gcmq7schraf7f53u5rlfqsjgpx0g"
+laptop = "age1pq1..."
 EOF
   write_stub fnox "cat >$(printf %q "$tmp/fnox-stdin")"
 }
@@ -99,11 +99,13 @@ test_issue_keeps_the_key_off_fnox_arguments_the_output_and_every_file() {
   done < <(grep -rlF -- "$key" "$tmp")
 }
 
-test_issue_gives_no_description_when_the_variable_has_one() {
+test_rotate_gives_no_description_when_the_variable_has_one() {
   ready
-  hold AI_GATEWAY_TOKEN
   run_hosting key issue mikoshi interactive "$consumer" --variable AI_GATEWAY_TOKEN \
     --aliases agent,embedding
+  hold AI_GATEWAY_TOKEN
+  rm -f "$tmp/calls"
+  run_hosting key issue mikoshi interactive "$consumer" --variable AI_GATEWAY_TOKEN --rotate
   assert_equal status "$status" 0
   assert_equal "fnox call" "$(calls)" \
     "fnox -c $consumer/fnox.toml set --provider age AI_GATEWAY_TOKEN"
@@ -111,10 +113,11 @@ test_issue_gives_no_description_when_the_variable_has_one() {
 
 test_issue_writes_the_variable_given_and_no_other() {
   ready
-  hold TORII_KEY
+  hold AI_GATEWAY_TOKEN
   run_hosting key issue mikoshi interactive "$consumer" --aliases agent --variable TORII_KEY
   assert_equal status "$status" 0
-  assert_equal "fnox call" "$(calls)" "fnox -c $consumer/fnox.toml set --provider age TORII_KEY"
+  assert_contains "fnox call" "$(calls)" "fnox -c $consumer/fnox.toml set --provider age "
+  assert_equal "fnox call's variable" "$(calls | awk '{ print $NF }')" TORII_KEY
   assert_contains stdout "$out" "$consumer/fnox.toml as TORII_KEY"
 }
 
@@ -195,6 +198,18 @@ test_issue_refuses_a_consumer_already_holding_a_key_without_rotate() {
   assert_refused "mikoshi already holds a key; --rotate replaces it" "$tmp/keys.before"
 }
 
+test_issue_refuses_a_variable_the_fnox_file_already_holds_before_any_effect() {
+  ready
+  hold AI_GATEWAY_TOKEN
+  cp "$keys" "$tmp/keys.before"
+  cp "$consumer/fnox.toml" "$tmp/fnox.before"
+  run_hosting key issue mikoshi interactive "$consumer" --variable AI_GATEWAY_TOKEN \
+    --aliases agent,embedding
+  assert_refused "$consumer/fnox.toml already holds AI_GATEWAY_TOKEN" "$tmp/keys.before"
+  assert_contains stderr "$err" "fnox -c $consumer/fnox.toml remove AI_GATEWAY_TOKEN"
+  cmp -s "$consumer/fnox.toml" "$tmp/fnox.before" || fail "the fnox.toml changed"
+}
+
 test_rotate_refuses_a_consumer_holding_no_key() {
   ready
   cp "$keys" "$tmp/keys.before"
@@ -204,8 +219,8 @@ test_rotate_refuses_a_consumer_holding_no_key() {
 
 test_rotate_refuses_a_variable_the_fnox_file_does_not_hold() {
   ready
-  hold AI_GATEWAY_TOKEN
   run_hosting key issue mikoshi interactive "$consumer" --variable AI_GATEWAY_TOKEN --aliases agent
+  hold AI_GATEWAY_TOKEN
   rm -f "$tmp/calls"
   cp "$keys" "$tmp/keys.before"
   run_hosting key issue mikoshi interactive "$consumer" --variable AI_GATEWAY_TOKN --rotate
@@ -215,10 +230,10 @@ test_rotate_refuses_a_variable_the_fnox_file_does_not_hold() {
 test_rotate_replaces_the_hash_and_class_and_keeps_the_aliases() {
   local first second
   ready
-  hold AI_GATEWAY_TOKEN
   run_hosting key issue mikoshi interactive "$consumer" --variable AI_GATEWAY_TOKEN \
     --aliases agent,embedding
   first=$(received)
+  hold AI_GATEWAY_TOKEN
   run_hosting key issue mikoshi bulk "$consumer" --variable AI_GATEWAY_TOKEN --rotate
   assert_equal status "$status" 0
   second=$(received)

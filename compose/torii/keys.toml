@@ -7,52 +7,52 @@
 consumer = "go-ai"
 class = "interactive"
 aliases = ["agent", "vision", "audio", "embedding"]
-sha256 = "372aa947020e2b2e730a3b7ee717757842984371aaea3f87a8c4001586a50214"
+sha256 = "422a76b1301b4416279043a9db31ea948b419fb322cda6205a01df2a9116300d"
 
 [[keys]]
 consumer = "docinfer"
 class = "interactive"
 aliases = ["agent", "vision", "audio", "embedding"]
-sha256 = "77a78b67f579cdbf1bfe2930c4be60899d94c58f580a3b3320ee3ff28763ac2a"
+sha256 = "55e93ae313b015109d19cd8ce00c64fb4259e81be6df5c0277318062b012833c"
 
 [[keys]]
 consumer = "ai-hosting"
 class = "bulk"
 aliases = ["agent", "vision", "audio", "embedding", "frontier"]
-sha256 = "31d7c4504799b5b60ca5dfed76ba17fc98163d6bff0954d9cd33608b6cf4fc93"
+sha256 = "3ea02fbb02512cdc0f9929b539a0e3ce5f700c71c7b293b471f7554773eb7598"
 
 [[keys]]
 consumer = "mikoshi"
 class = "interactive"
 aliases = ["agent", "vision", "audio", "embedding"]
-sha256 = "b5fa236b7d31f509874e051feef1c6f58ad8175d20b63d62a6f55646860c758b"
+sha256 = "8adf3a2ea4b7a228ceb527bc480035f97a4f462bd5ab64ef839691dcca97a546"
 
 [[keys]]
 consumer = "bunrei"
 class = "bulk"
 aliases = ["agent", "vision", "audio", "embedding"]
-sha256 = "8048fd52a48188f56291495f253baf48036e7cea16d5d31e446bf309e0371f72"
+sha256 = "aa1d33bbbb4d3c9b353348222d4909d9a4fbcf1cb4e26e6eeb014a03d9dee5fa"
 
 [[keys]]
 consumer = "capstone-data-intelligence"
 class = "bulk"
 aliases = ["agent", "vision", "audio", "embedding"]
-sha256 = "ee328ed12f54d37b6360b4ad46f78bf9cef4a22e58e0545db95b47139d362e75"
+sha256 = "ab48cb4d13aa43bcc2281f16ad84735345f9e60b378022c81d4bd11d72c38ee1"
 
 [[keys]]
 consumer = "mikoshi-bunrei"
 class = "bulk"
 aliases = ["agent", "vision", "audio", "embedding"]
-sha256 = "3f2f5458d4d2802211a875b6c4f287c245cb75c10bae622b03139d748cc0ee3a"
+sha256 = "c0ea178b5a3f9d12b3d9111b801b123a4757035bf265a13a31a53ea391721b95"
 
 [[keys]]
 consumer = "capstone-data-intelligence-mikoshi"
 class = "interactive"
 aliases = ["agent", "vision", "audio", "embedding"]
-sha256 = "852699ca1b73c4a1f7f0012fa2d17ae9ec17b66085afd21ce4cdb96023d2c719"
+sha256 = "988221251735bce42032462a0fce1169cd3ed95b5bb224caba0121035a156bf2"
 
 [[keys]]
 consumer = "spike-go-harness"
 class = "interactive"
 aliases = ["agent", "frontier"]
-sha256 = "4ab9c36d13e990956912e607e5417581a9bb787fbb0671764a672f58876bc7ff"
+sha256 = "dd29e80f8ce4eb76e2ac7296e88fc3011b0bff91724838c414a122cd083c03a9"

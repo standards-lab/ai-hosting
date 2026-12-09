@@ -122,12 +122,13 @@ hosting_key_write() {
 # rotates the one it holds when none are, keeping its aliases: validates the consumer's name, the
 # class, the variable's name, the aliases, the consumer repository's fnox.toml
 # (hosting_key_provider), and the key list, refusing a new key for a consumer the list already
-# holds, and a rotate for one it doesn't hold or under a variable the fnox.toml doesn't hold; then
-# generates the key (hosting_key_generate), writes it with fnox set, by stdin, into the repository's
-# fnox.toml as the variable, encrypted to its age provider's recipients, and only then writes the
-# key's hash, class, and aliases into the key list, on a rotate the hash and class alone, in the
-# consumer's entry. Gives the variable a description when it has none; fnox keeps one it has.
-# Commits nothing: hosting_key_issue <consumer> <class> <repository> <variable> [aliases].
+# holds or under a variable the fnox.toml already holds, and a rotate for a consumer the list
+# doesn't hold or under a variable the fnox.toml doesn't hold; then generates the key
+# (hosting_key_generate), writes it with fnox set, by stdin, into the repository's fnox.toml as the
+# variable, encrypted to its age provider's recipients, and only then writes the key's hash, class,
+# and aliases into the key list, on a rotate the hash and class alone, in the consumer's entry.
+# Gives the variable a description when it has none; fnox keeps one it has. Commits nothing:
+# hosting_key_issue <consumer> <class> <repository> <variable> [aliases].
 hosting_key_issue() {
   local consumer=$1 class=$2 repository=$3 variable=$4 aliases=${5:-} template keys held fnox
   local provider description key hash options=()
@@ -153,6 +154,12 @@ hosting_key_issue() {
   fi
   if ((held == 0)) && [[ -z $aliases ]]; then
     echo "hosting: $consumer holds no key to rotate; issue one with --aliases" >&2
+    return 1
+  fi
+  if [[ -n $aliases ]] && hosting_key_held "$fnox" "$variable"; then
+    echo "hosting: $fnox already holds $variable, which a new key would overwrite; give a variable" \
+      "it doesn't hold, or, if nothing uses that value, remove it first with fnox -c $fnox remove" \
+      "$variable" >&2
     return 1
   fi
   if [[ -z $aliases ]] && ! hosting_key_held "$fnox" "$variable"; then

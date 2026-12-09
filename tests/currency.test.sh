@@ -29,18 +29,17 @@ service_image() {
 }
 
 outdated_tools() {
-  local holds=$1
+  holds=$1
   shift
-  jq -n --arg holds "$holds" '{HOLDS: $holds}' >"$tmp/env.json"
   jq -n --arg root "$project" '[$ARGS.positional | range(0; length; 4) as $i | .[$i:$i + 4]
     | {key: .[1], value: {name: .[1], requested: .[2], current: .[2], bump: .[3], latest: .[3],
         source: {type: "mise.toml", path: "\($root)/\(.[0])"}}}] | from_entries' \
     --args "$@" >"$tmp/outdated.json"
-  write_stub mise "case \$1 in env) cat '$tmp/env.json' ;; outdated) cat '$tmp/outdated.json' ;; esac"
+  write_stub mise "cat '$tmp/outdated.json'"
 }
 
 run_currency() {
-  MISE_PROJECT_ROOT=$project run "$clone/scripts/currency.sh"
+  MISE_PROJECT_ROOT=$project HOLDS=$holds run "$clone/scripts/currency.sh"
 }
 
 test_a_held_pin_is_reported_with_its_reason_and_passes() {
@@ -49,6 +48,19 @@ test_a_held_pin_is_reported_with_its_reason_and_passes() {
   run_currency
   assert_equal status "$status" 0
   assert_equal stdout "$out" "mise.bench.toml: python 3.14.10 -> 3.15.2 held: $reason"
+}
+
+test_a_held_vllm_release_passes() {
+  fake_project
+  outdated_tools "python 3.14.10: $reason
+vLLM v0: its rows are unmeasured" mise.bench.toml python 3.14.10 3.15.2
+  echo VLLM_RELEASE=v0 >"$project/lib/vllm.env"
+  printf 'FROM owner/image:v0@sha256:d\nRUN pip install package==1\n' \
+    >"$project/images/audio/Dockerfile"
+  run_currency
+  assert_equal status "$status" 0
+  assert_equal stdout "$out" "mise.bench.toml: python 3.14.10 -> 3.15.2 held: $reason
+lib/vllm.env: vLLM v0 -> v1 held: its rows are unmeasured"
 }
 
 test_a_trailing_pin_beside_a_held_one_fails() {

@@ -4,11 +4,17 @@ min_version = "2026.10.4"
 experimental = true
 task.run_auto_install = false
 
+[env]
+HOLDS = '''
+vLLM v0.34.0: docs/upgrades.md moves the pin only once a release, measured off the pin, holds every row's accuracy and throughput on all four hosts, and no later release has been measured
+pipx:guidellm 0.8.1: 0.9.0 corrects percentiles and reuses connections, so its figures may not compare with the recorded findings until the rows are next measured
+'''
+
 [tools]
 "github:standards-lab/claude-plugins" = { version = "0.26.0", version_prefix = "marathon/v" }
 "aqua:FiloSottile/age" = "1.4.0"
 crane = "0.22.1"
-fnox = "1.51.0"
+fnox = "1.52.0"
 jq = "1.8.2"
 "pipx:huggingface_hub" = "2.6.0"
 shellcheck = "0.12.0"
@@ -22,7 +28,7 @@ description = "Shellcheck every tracked shell script, resolve every relative Mar
 run = "scripts/check.sh"
 
 [tasks.currency]
-description = "Report every mise tool and action pin, the bench environment's among them, the vLLM release, each built image's base digest and Python pins, and each gateway service's FROM pin behind its latest, exiting nonzero if any; reads the network, writes nothing"
+description = "Report every mise tool and action pin, the bench environment's among them, the vLLM release, each built image's base digest and Python pins, and each gateway service's FROM pin behind its latest, a held one with its reason, exiting nonzero if any isn't held; reads the network, writes nothing"
 run = "scripts/currency.sh"
 quiet = true
 

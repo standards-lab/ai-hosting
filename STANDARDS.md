@@ -10,7 +10,8 @@ ai-hosting holds no Go, so Go Elemental's pages don't apply.
 - `architecture/principles/comments.md`: ai-hosting carries no `Adapted from` provenance comments;
   a spike source is cited in the notes or the commit message instead.
 - `architecture/principles/rolling-currency.md`: every pin is explicit and one that `mise run
-  currency` reads, and a pin held behind the latest release carries its reason beside it.
+  currency` reads, and the reason for a pin held behind the latest release lives in the `HOLDS` list
+  in `mise.toml`'s `[env]`.
 - `architecture/principles/minimal-footprint.md`: no Go toolchain and no module; a need is met by
   shell, Docker Compose, and a mise-pinned standard tool before anything heavier, and a host holds
   only what its rows serve.

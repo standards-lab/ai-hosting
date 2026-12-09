@@ -1,10 +1,6 @@
 # The bench environment: the tools that measure the rows from the laptop, which mise run check never
 # installs. See bench/README.md.
-# See architecture/principles/rolling-currency.md
-[env]
-HOLDS = ""
-
 [tools]
-python = "3.15.2"
+python = "3.15.3"
 "pipx:guidellm" = { version = "0.8.1", extras = ["vision", "audio"] }
-"pipx:mteb" = "2.27.38"
+"pipx:mteb" = "2.28.2"
