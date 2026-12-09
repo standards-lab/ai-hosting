@@ -166,7 +166,7 @@ test_client_runs_the_level_from_the_client_and_reads_its_result_here() {
   'tailscale ping '*) echo 'pong from gb10-1 (<address>) via <address>:41641 in 1ms' ;;
   'mktemp '*) echo /tmp/hosting-bench.abc ;;
   *' guidellm run '*) touch $(printf %q "$tmp/ran") ;;
-  'cat '*) cat $(printf %q "$tmp/result.json") ;;
+  'docker exec '*' jq -c '*) cat $(printf %q "$tmp/result.json") ;;
   'tee '* | 'tar '*) cat >/dev/null ;;
 esac"
   run_short --host gb10-1 --alias agent --cell s --client framework-2

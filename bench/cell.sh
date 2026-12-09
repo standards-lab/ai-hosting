@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # cell runs one GuideLLM capacity scenario against one row, one level at a time, in the bench
-# environment, writing one result JSON a level as <dir>/<cell>-<level>.json. A level is a count of
-# streams on a concurrent scenario and a rate in requests a second on a constant one. Each level
-# sends its own inputs: a level of a scenario reading a JSON file takes the next <rows> rows of it,
-# and every level draws its synthetic text and images from seeds set to its level. --seconds sets
-# each level's max_duration in place of the scenario's, and --requests its max_requests. The row is
-# the alias's in the class profiles, its port and tokenizer read from there. Before the first level
-# it refuses a row whose /metrics reads vllm:mm_cache_queries_total or
+# environment, writing one result JSON a level as <dir>/<cell>-<level>.json, without each request's
+# body. A level is a count of streams on a concurrent scenario and a rate in requests a second on a
+# constant one. Each level sends its own inputs: a level of a scenario reading a JSON file takes the
+# next <rows> rows of it, and every level draws its synthetic text and images from seeds set to its
+# level. --seconds sets each level's max_duration in place of the scenario's, and --requests its
+# max_requests. The row is the alias's in the class profiles, its port and tokenizer read from
+# there. Before the first level it refuses a row whose /metrics reads vllm:mm_cache_queries_total or
 # vllm:prefix_cache_queries_total above 0: restart the row first. --gateway sends the load through
 # the gateway on that host instead, with the key in AI_GATEWAY_TOKEN, and --row-down runs it with
 # the row stopped, refusing a row whose /metrics answers. --client runs each level from a throwaway
 # container of the pinned GuideLLM on that host instead, over its direct path to the row, copying
-# each level's inputs there and its result JSON back, and removing the container, the inputs, and
-# an image it pulled when it ends. It exits 2 on a refusal, and stops at the first level GuideLLM
+# each level's inputs there and its result JSON back, and removing the container, the inputs, and an
+# image it pulled when it ends. It exits 2 on a refusal, and stops at the first level GuideLLM
 # fails.
 #
 #   bench/cell.sh --host <host> --alias <alias> --scenario <file> --cell <cell> [--output <dir>]
@@ -296,11 +296,15 @@ if [[ -v client ]]; then
   change_client_quietly sh -c "$run" sh "$host" --detach --name "$container" --network host \
     --volume "$remote:$here" "$image" sleep infinity || exit
   install="apt-get update -qq"
-  install+=" && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg"
+  install+=" && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg jq"
   install+=" && pip install -q --no-cache-dir --root-user-action=ignore"
   install+=" --extra-index-url https://download.pytorch.org/whl/cpu '$package'"
   change_client_quietly docker exec "$container" sh -c "$install" || exit
 fi
+
+# The result JSON without each request's body, which holds its inputs, a page or window encoded
+# whole; the figures levels.jq reads stay.
+trim='del(.benchmarks[]?.requests[]?[]?.request_args)'
 
 # Runs one level's GuideLLM, with the arguments given, here or in the client's container.
 run_level() {
@@ -346,6 +350,10 @@ for i in "${!values[@]}"; do
     --tokenizer "kind=huggingface_auto,model=$tokenizer" \
     --output "kind=json,path=$here/$cell-$n.json" || exit
   if [[ -v client ]]; then
-    on_client cat "$remote/$cell-$n.json" >"$output/$cell-$n.json" || exit
+    on_client docker exec "$container" jq -c "$trim" "$here/$cell-$n.json" \
+      >"$output/$cell-$n.json" || exit
+  else
+    jq -c "$trim" "$output/$cell-$n.json" >"$output/$cell-$n.json.trimmed" &&
+      mv "$output/$cell-$n.json.trimmed" "$output/$cell-$n.json" || exit
   fi
 done

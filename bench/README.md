@@ -404,7 +404,9 @@ given in the order the levels run, with no level twice. For a scenario that read
 level also gives the count of rows it takes, `<level>:<rows>`: each level takes the rows after the
 previous level's, written to `<dir>/<cell>-<level>.jsonl`. Every level draws its synthetic text
 and images from seeds set to its level. Each level writes GuideLLM's JSON to
-`<dir>/<cell>-<level>.json`; `<dir>` defaults to the untracked `.state/bench/`. `--seconds <n>`
+`<dir>/<cell>-<level>.json`, without each request's body, its `request_args`, which holds the
+request's inputs whole, a page or a window encoded in it, and which `levels.jq` doesn't read;
+`<dir>` defaults to the untracked `.state/bench/`. `--seconds <n>`
 runs each level for at most `n` seconds in place of the scenario's duration, keeping its other
 constraints, so rows run beside another row's longer levels hold their load as long
 ([the standing layout cell](../docs/findings/vision.md#layout)). `--requests <n>` sets each
@@ -500,19 +502,19 @@ MISE_ENV=bench mise exec -- bench/short.sh --host gb10-1 --alias agent --cell <c
 ```
 
 The cell runner takes the option, and runs every level of a cell the same way. Over ssh, it starts
-one container on the client from the stock Python image [`client.env`](client.env) pins, which
-`mise run currency` reads, and installs in it the GuideLLM release and extras `mise.bench.toml`
-pins, with FFmpeg for the audio extra and PyTorch's CPU build, since GuideLLM computes nothing on a
-GPU. The container takes the host's network, and the row's host at the address the host resolves
-it to, since Docker's resolver can give a container another address for a short name, one the row
-doesn't answer on; so it reaches the row as the host does. Each level copies the scenario and its
-rows to a temporary directory on the client, with the files the rows name, such as docinfer's pages
-and windows, their paths moved under the container's `/bench`, runs GuideLLM there against the
-row, and copies its result JSON back to `<dir>/<cell>-<level>.json`, where `levels.jq` reads it as
-a local run's. The copies cross the relay, which slows them and
-measures nothing. When the cell ends, failed or not, it removes the container, the directory, and
-the image if the cell pulled it, so the client keeps nothing; it prints each command that changes
-the client before running it.
+one container on the client from the stock Python image [`client.env`](client.env) pins, which `mise
+run currency` reads, and installs in it the GuideLLM release and extras `mise.bench.toml` pins, with
+FFmpeg for the audio extra, jq for the result, and PyTorch's CPU build, since GuideLLM computes
+nothing on a GPU. The container takes the host's network, and the row's host at the address the host
+resolves it to, since Docker's resolver can give a container another address for a short name, one
+the row doesn't answer on; so it reaches the row as the host does. Each level copies the scenario
+and its rows to a temporary directory on the client, with the files the rows name, such as
+docinfer's pages and windows, their paths moved under the container's `/bench`, runs GuideLLM there
+against the row, and copies its result JSON back to `<dir>/<cell>-<level>.json`, where `levels.jq`
+reads it as a local run's; the requests' bodies are dropped on the client, so only the figures cross
+back. The copies cross the relay, which slows them and measures nothing. When the cell ends, failed
+or not, it removes the container, the directory, and the image if the cell pulled it, so the client
+keeps nothing; it prints each command that changes the client before running it.
 
 Before the client's first change, the runner also exits 2 on a client that is the row's host, a
 client with `--gateway`, a file the levels' rows name that is missing, a client that doesn't answer
