@@ -43,10 +43,13 @@ test_a_text_field_in_a_table_changes_only_its_line() {
 }
 
 test_validated_vllm_is_added_beside_measured_vllm() {
+  hosting_yq -p toml -o toml -i 'del(.rows[].validated_vllm)' "$clone/classes/gb10/profile.toml"
+  cp "$clone/classes/gb10/profile.toml" "$tmp/unvalidated.toml"
   set_field agent validated_vllm=v0.35.0
   assert_equal status "$status" 0
   assert_equal stdout "$out" "classes/gb10/profile.toml: set agent's validated_vllm"
-  assert_equal changed "$(changed_lines)" '> validated_vllm = "v0.35.0"'
+  assert_equal changed "$(diff "$tmp/unvalidated.toml" "$clone/classes/gb10/profile.toml" |
+    grep '^[<>]')" '> validated_vllm = "v0.35.0"'
   assert_equal "line after measured_vllm" \
     "$(grep -A1 '^measured_vllm' "$clone/classes/gb10/profile.toml" | sed -n 2p)" \
     'validated_vllm = "v0.35.0"'

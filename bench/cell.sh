@@ -215,6 +215,7 @@ if [[ -v client ]]; then
   ping=$(on_client tailscale ping --c 1 --timeout 5s "$host" 2>&1)
   [[ $ping == *"pong from"* && $ping != *"via DERP"* ]] ||
     refuse "$client's tailscale ping to $host doesn't answer direct; a level runs over a direct path"
+  on_client getent ahostsv4 "$host" >/dev/null || refuse "$client doesn't resolve $host"
 else
   command -v guidellm >/dev/null ||
     refuse "guidellm is not on PATH; run in the bench environment, MISE_ENV=bench mise exec --"
@@ -286,7 +287,13 @@ if [[ -v client ]]; then
   scenario_path=$here/scenario.yaml
   on_client tee "$remote/scenario.yaml" <"$scenario" >/dev/null || exit
   started=1
-  change_client_quietly docker run --detach --name "$container" --network host \
+  # shellcheck disable=SC2016 # The client's shell expands it: the container takes the row's host at
+  # the address the client resolves, since its own resolver doesn't reach the tailnet's names.
+  {
+    run='address=$(getent ahostsv4 "$1" | awk "NR == 1 { print \$1 }") && [ -n "$address" ] ||'
+    run+=' exit 1; host=$1; shift; exec docker run --add-host "$host:$address" "$@"'
+  }
+  change_client_quietly sh -c "$run" sh "$host" --detach --name "$container" --network host \
     --volume "$remote:$here" "$image" sleep infinity || exit
   install="apt-get update -qq"
   install+=" && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg"

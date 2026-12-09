@@ -337,7 +337,7 @@ test_outside_the_bench_environment_it_refuses() {
 }
 
 # Stubs ssh as the client host: Docker usable unless $tmp/no-docker exists, a direct path to the
-# row unless $tmp/relayed does, the client's image absent unless $tmp/image-present does, the
+# row unless $tmp/relayed does, the row's host resolved unless $tmp/unresolved does, the client's image absent unless $tmp/image-present does, the
 # inputs written to $tmp/remote/ and the files copied listed in $tmp/copied, GuideLLM's run
 # failing when $tmp/level-fails exists, and its result read as $tmp/result.json.
 stub_client() {
@@ -345,7 +345,8 @@ stub_client() {
   echo '{"benchmarks": []}' >"$tmp/result.json"
   write_stub ssh "command=\${*: -1}
 case \$command in
-  'sh -c '*) [[ ! -e $(printf %q "$tmp/no-docker") ]] || exit 1; echo 1000:1000 ;;
+  'sh -c '*'docker version'*) [[ ! -e $(printf %q "$tmp/no-docker") ]] || exit 1; echo 1000:1000 ;;
+  'getent ahostsv4 '*) [[ ! -e $(printf %q "$tmp/unresolved") ]] || exit 2; echo '<address> STREAM gb10-1' ;;
   'tailscale ping '*)
     if [[ -e $(printf %q "$tmp/relayed") ]]; then echo 'pong from gb10-1 (<address>) via DERP(fra) in 40ms'; exit 1; fi
     echo 'pong from gb10-1 (<address>) via <address>:41641 in 1ms' ;;
@@ -361,6 +362,11 @@ esac"
 client_calls() {
   calls | sed -n 's/^ssh -o BatchMode=yes -o ServerAliveInterval=30 framework-2 //p'
 }
+
+# The script the client's shell runs to start the container with the row's host at the address the
+# client resolves.
+# shellcheck disable=SC2016 # The client's shell expands it.
+run_script='address=$(getent ahostsv4 "$1" | awk "NR == 1 { print \$1 }") && [ -n "$address" ] || exit 1; host=$1; shift; exec docker run --add-host "$host:$address" "$@"'
 
 # Writes the rows scenario's file of <count> rows, each naming its own audio file under
 # $tmp/media/, which exists unless its number is among those given: media_rows <count> [<n>...].
@@ -383,15 +389,16 @@ test_client_runs_each_level_in_a_container_on_the_client_and_brings_its_result_b
   assert_equal status "$status" 0
   assert_equal "local guidellm runs" "$(guidellm_calls)" ""
   local container run
-  container=$(client_calls | sed -n 's/^docker run --detach --name \([^ ]*\) .*/\1/p')
+  container=$(client_calls | sed -n 's/^.* sh gb10-1 --detach --name \([^ ]*\) .*/\1/p')
   [[ $container == hosting-bench-c-[0-9]* ]] || fail "container name: got [$container]"
   run="docker exec --user 1000:1000 --env HOME=/tmp --env GUIDELLM__SPEC__BACKEND__TARGET=http://gb10-1:8000 $container guidellm run -c /bench/scenario.yaml"
   assert_equal "client calls" "$(client_calls)" "sh -c 'docker version --format \"{{.Server.Version}}\" >/dev/null && echo \"\$(id -u):\$(id -g)\"'
 tailscale ping --c 1 --timeout 5s gb10-1
+getent ahostsv4 gb10-1
 docker image inspect python:3.15.3-slim
 mktemp -d -t hosting-bench.XXXXXX
 tee /tmp/hosting-bench.abc/scenario.yaml
-docker run --detach --name $container --network host --volume /tmp/hosting-bench.abc:/bench python:3.15.3-slim sleep infinity
+sh -c '$run_script' sh gb10-1 --detach --name $container --network host --volume /tmp/hosting-bench.abc:/bench python:3.15.3-slim sleep infinity
 docker exec $container sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg && pip install -q --no-cache-dir --root-user-action=ignore --extra-index-url https://download.pytorch.org/whl/cpu '\''guidellm[vision,audio]==0.9.0'\'''
 $run --profile kind=concurrent,streams=4 --data kind=synthetic_text,prompt_tokens=65536,output_tokens=256 --seed kind=static,value=4 --backend kind=openai_http,model=agent --tokenizer kind=huggingface_auto,model=openai/gpt-oss-120b --output kind=json,path=/bench/c-4.json
 cat /tmp/hosting-bench.abc/c-4.json
@@ -403,7 +410,7 @@ docker image rm python:3.15.3-slim"
   assert_equal scenario "$(cat "$tmp/remote/scenario.yaml")" "$(cat "$repo/bench/agent-capacity.yaml")"
   assert_equal "level 4 result" "$(cat "$tmp/out/c-4.json")" '{"benchmarks": []}'
   assert_equal "level 8 result" "$(cat "$tmp/out/c-8.json")" '{"benchmarks": []}'
-  assert_contains stdout "$out" "on framework-2: docker run --detach --name $container "
+  assert_contains stdout "$out" " sh gb10-1 --detach --name $container "
   assert_contains stdout "$out" "on framework-2: docker image rm python:3.15.3-slim"
 }
 
@@ -454,7 +461,7 @@ docker image rm python:3.15.3-slim"
 assert_client_refused() {
   assert_equal status "$status" 2
   assert_contains stderr "$err" "$1"
-  assert_equal "changes on the client" "$(client_calls | grep -cE '^(mktemp|docker run|tee|tar) ')" 0
+  assert_equal "changes on the client" "$(client_calls | grep -cE '^(mktemp|docker run|tee|tar) |exec docker run')" 0
   assert_equal "guidellm runs" "$(guidellm_calls)" ""
 }
 
@@ -485,6 +492,35 @@ test_client_refuses_a_relayed_path_to_the_row() {
   agent_cell --client framework-2 4
   assert_client_refused "cell: framework-2's tailscale ping to gb10-1 doesn't answer direct; a level runs over a direct path"
   [[ $err != *"<address>"* ]] || fail "the refusal prints the ping's addresses"
+}
+
+test_client_refuses_a_row_host_the_client_does_not_resolve() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  touch "$tmp/unresolved"
+  agent_cell --client framework-2 4
+  assert_client_refused "cell: framework-2 doesn't resolve gb10-1"
+}
+
+test_client_runs_the_container_with_the_rows_host_at_the_address_the_client_resolves() {
+  serve_metrics "$clean_metrics"
+  stub_client
+  agent_cell --client framework-2 4
+  local script
+  script=$(client_calls | sed -n "s/^sh -c '\\(.*\\)' sh gb10-1 --detach .*/\\1/p")
+  assert_equal script "$script" "$run_script"
+  mkdir -p "$tmp/fake"
+  cat >"$tmp/fake/getent" <<'EOF'
+#!/usr/bin/env bash
+echo "<address> STREAM $2"
+EOF
+  cat >"$tmp/fake/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*"
+EOF
+  chmod +x "$tmp/fake/getent" "$tmp/fake/docker"
+  assert_equal "docker run" "$(PATH=$tmp/fake:$PATH sh -c "$script" sh gb10-1 --detach x)" \
+    "docker run --add-host gb10-1:<address> --detach x"
 }
 
 test_client_refuses_rows_naming_a_missing_file() {

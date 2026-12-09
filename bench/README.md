@@ -503,11 +503,13 @@ The cell runner takes the option, and runs every level of a cell the same way. O
 one container on the client from the stock Python image [`client.env`](client.env) pins, which
 `mise run currency` reads, and installs in it the GuideLLM release and extras `mise.bench.toml`
 pins, with FFmpeg for the audio extra and PyTorch's CPU build, since GuideLLM computes nothing on a
-GPU. The container takes the host's network, so it reaches the row as the host does. Each level
-copies the scenario and its rows to a temporary directory on the client, with the files the rows
-name, such as docinfer's pages and windows, their paths moved under the container's `/bench`, runs
-GuideLLM there against the row, and copies its result JSON back to `<dir>/<cell>-<level>.json`,
-where `levels.jq` reads it as a local run's. The copies cross the relay, which slows them and
+GPU. The container takes the host's network, and the row's host at the address the host resolves
+it to, since Docker's resolver can give a container another address for a short name, one the row
+doesn't answer on; so it reaches the row as the host does. Each level copies the scenario and its
+rows to a temporary directory on the client, with the files the rows name, such as docinfer's pages
+and windows, their paths moved under the container's `/bench`, runs GuideLLM there against the
+row, and copies its result JSON back to `<dir>/<cell>-<level>.json`, where `levels.jq` reads it as
+a local run's. The copies cross the relay, which slows them and
 measures nothing. When the cell ends, failed or not, it removes the container, the directory, and
 the image if the cell pulled it, so the client keeps nothing; it prints each command that changes
 the client before running it.
@@ -515,7 +517,8 @@ the client before running it.
 Before the client's first change, the runner also exits 2 on a client that is the row's host, a
 client with `--gateway`, a file the levels' rows name that is missing, a client that doesn't answer
 over ssh with a Docker it can use, a client whose `tailscale ping` to the row's host doesn't answer
-direct, and a pin `client.env` or `mise.bench.toml` doesn't give. Its tests are in
+direct, a client that doesn't resolve the row's host, and a pin `client.env` or `mise.bench.toml`
+doesn't give. Its tests are in
 [`tests/cell.test.sh`](../tests/cell.test.sh).
 
 ## The vision probe

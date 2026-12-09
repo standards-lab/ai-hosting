@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for hosting profile stale (hosting_profile_stale and hosting_release_older in
 # lib/profile.sh), on the clone's copy of each class profile and of lib/vllm.env, each test setting
-# the pin and the rows' measured releases it reads: it lists the rows
+# the pin and the rows' measured releases it reads, with no row validated: it lists the rows
 # measured on a release older than the pin, each with its validated_vllm, compares releases number
 # by number, exits 0 whether it lists any or none, and refuses bad arguments and an invalid profile
 # before listing anything.
@@ -27,7 +27,7 @@ set_pin() {
 measure_every_row_on() {
   local class
   for class in gb10 strix-halo; do
-    hosting_yq -p toml -o toml -i ".rows[].measured_vllm = \"$1\"" \
+    hosting_yq -p toml -o toml -i ".rows[].measured_vllm = \"$1\" | del(.rows[].validated_vllm)" \
       "$clone/classes/$class/profile.toml"
   done
 }
