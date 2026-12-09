@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for scripts/currency.sh's report of the mise tool pins, the gateway services' FROM pins, the
-# bench client's image pin, and its HOLDS list, offline: mise, gh, curl, and crane are stubbed, over a project whose action, vLLM
-# release, and image pins are current.
+# bench client's image pin, and its HOLDS list, offline: mise, gh, curl, and crane are stubbed, over
+# a project whose action, vLLM release, and image pins are current.
 # shellcheck source=tests/lib.sh
 source "$(dirname "$0")/lib.sh"
 

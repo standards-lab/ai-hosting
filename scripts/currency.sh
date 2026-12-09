@@ -5,8 +5,8 @@
 # release's, and its Python packages' pins against PyPI's latest, and each gateway service's image
 # (compose/*/Dockerfile) and the gateway mock harness's (tests/gateway-mocks/Dockerfile): its FROM
 # tag against the highest release tag crane lists with the same `v` prefix and variant suffix, and
-# the bench client's image in bench/client.env the same way, one line each. A pin the HOLDS list names, one
-# `<item> <pin>: <reason>` line each in mise.toml's [env], is reported as held with its
+# the bench client's image in bench/client.env the same way, one line each. A pin the HOLDS list
+# names, one `<item> <pin>: <reason>` line each in mise.toml's [env], is reported as held with its
 # reason. It exits non-zero when it reports any pin that isn't held. It reads the network and
 # writes nothing.
 # See architecture/principles/rolling-currency.md

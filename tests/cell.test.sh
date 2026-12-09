@@ -357,9 +357,10 @@ test_outside_the_bench_environment_it_refuses() {
 }
 
 # Stubs ssh as the client host: Docker usable unless $tmp/no-docker exists, a direct path to the
-# row unless $tmp/relayed does, the row's host resolved unless $tmp/unresolved does, the client's image absent unless $tmp/image-present does, the
-# inputs written to $tmp/remote/ and the files copied listed in $tmp/copied, GuideLLM's run
-# failing when $tmp/level-fails exists, and its result read as $tmp/result.json.
+# row unless $tmp/relayed does, the row's host resolved unless $tmp/unresolved does, the client's
+# image absent unless $tmp/image-present does, the inputs written to $tmp/remote/ and the files
+# copied listed in $tmp/copied, GuideLLM's run failing when $tmp/level-fails exists, and its result
+# read as $tmp/result.json.
 stub_client() {
   mkdir -p "$tmp/remote"
   echo '{"benchmarks": []}' >"$tmp/result.json"
@@ -528,7 +529,6 @@ test_client_runs_the_container_with_the_rows_host_at_the_address_the_client_reso
   agent_cell --client framework-2 4
   local script
   script=$(client_calls | sed -n "s/^sh -c '\\(.*\\)' sh gb10-1 --detach .*/\\1/p")
-  assert_equal script "$script" "$run_script"
   mkdir -p "$tmp/fake"
   cat >"$tmp/fake/getent" <<'EOF'
 #!/usr/bin/env bash

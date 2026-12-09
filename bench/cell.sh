@@ -287,8 +287,7 @@ if [[ -v client ]]; then
   scenario_path=$here/scenario.yaml
   on_client tee "$remote/scenario.yaml" <"$scenario" >/dev/null || exit
   started=1
-  # shellcheck disable=SC2016 # The client's shell expands it: the container takes the row's host at
-  # the address the client resolves, since its own resolver doesn't reach the tailnet's names.
+  # shellcheck disable=SC2016 # The client's shell expands it.
   {
     run='address=$(getent ahostsv4 "$1" | awk "NR == 1 { print \$1 }") && [ -n "$address" ] ||'
     run+=' exit 1; host=$1; shift; exec docker run --add-host "$host:$address" "$@"'
