@@ -6,12 +6,13 @@
 include "profile";
 
 # Whether the route is an alias's: its backend is an `ai` backend, whose first group is the alias's
-# row, or its Azure deployment when it has no row (azure_only).
+# row, or its Azure deployment when it has no row (azure_first).
 def alias_route: .backends[0].ai != null;
 
-# Whether the route is an alias's with no row: the provider its first group holds declares itself
-# Azure's, with `providerOverride: azure`.
-def azure_only:
+# Whether the route is an alias's whose first group is its Azure deployment, and which has no row of
+# its own: the provider that group holds declares itself Azure's, with `providerOverride: azure`. A
+# second group, when it has one, is another alias's row.
+def azure_first:
   alias_route
   and .backends[0].ai.groups[0].providers[0].provider.custom.providerOverride == "azure";
 
@@ -24,11 +25,14 @@ def backend_aliases:
   .name as $name | [.backends[]? | if .ai != null then $name else .host end] | unique;
 
 # The errors of the template's routes: each route serves one alias, the one its authorization rule
-# asks the key for; a host backend's alias has a row; and an alias with no row has one group of one
-# provider, which names its deployment as the model.
+# asks the key for; a host backend's alias has a row; and an alias whose first group is Azure has
+# that group and at most one more, each of one provider: the first names its deployment as the
+# model, and the second is the row behind it, which names another alias with a row as its host and
+# its model.
 def route_errors:
   routed_aliases as $aliases
-  | [.routes[] | select(azure_only) | .name] as $rowless
+  | [.routes[] | select(azure_first) | .name] as $rowless
+  | ($aliases - $rowless) as $rowed
   | .routes[]
   | backend_aliases as $served
   | [.name // "a route with no name"] as $path
@@ -36,14 +40,21 @@ def route_errors:
       problem($path; "a route's backends serve one alias, one of \($aliases | join(", "))")
     elif (alias_route | not) and ($served - $rowless) == [] then
       problem($path; "a host backend names an alias with a row, and \($served[0]) has none")
-    elif azure_only then
+    elif azure_first then
       .backends[0].ai.groups as $groups
-      | (if [$groups[].providers[]] | length != 1 then
-           problem($path; "an alias with no row has one group of one provider")
+      | (if ($groups | length) > 2 or any($groups[]; .providers | length != 1) then
+           problem($path; "an Azure-first alias has two groups at most, each of one provider")
          else empty end),
         (if $groups[0].providers[0].provider.custom.model | type != "string" or . == "" then
-           problem($path; "an alias with no row names its deployment, the provider's model")
-         else empty end)
+           problem($path; "an Azure-first alias names its deployment, the provider's model")
+         else empty end),
+        ($groups[1].providers[0]? // empty
+         | if .hostOverride as $host | $rowed | index([$host]) | not then
+             problem($path;
+               "the row behind an Azure-first alias names its alias as its host, one of \($rowed | join(", "))")
+           elif .provider.custom.model != .hostOverride then
+             problem($path; "the row behind an Azure-first alias names its alias as its model")
+           else empty end)
     else empty end;
 
 # The key classes the template defines, one template key each.
@@ -52,7 +63,7 @@ def key_classes: [.gateways.consumer.apiKey.keys[].metadata.class];
 # The aliases whose route has an Azure group behind its row's, each of which the overflow switches
 # turn on or off.
 def switchable:
-  [.routes[] | select((azure_only | not) and (.backends[0].ai.groups | length > 1)) | .name];
+  [.routes[] | select((azure_first | not) and (.backends[0].ai.groups | length > 1)) | .name];
 
 # The errors of a key's alias list, at the path given, with the aliases the template routes: a list
 # of one or more of them.
@@ -109,26 +120,30 @@ def overflow_errors($aliases):
        else empty end);
 
 # The errors of the rows (each class profile's rows, as {alias, port, model}) for the template's
-# alias routes: each route's alias is one row's, or no row's when the route is azure_only.
+# alias routes: each route's alias is one row's, or no row's when the route is azure_first, whose
+# row behind, when it has one, is a row's.
 def row_errors($rows):
   .routes[] | select(alias_route) | .name as $alias
   | [$rows[] | select(.alias == $alias)] as $matches
-  | if azure_only then
-      if ($matches | length) > 0 then
-        problem([$alias];
-          "a class profile has a row with this alias, which the template routes to Azure alone")
-      else empty end
+  | if azure_first then
+      (if ($matches | length) > 0 then
+         problem([$alias];
+           "a class profile has a row with this alias, which the template routes to Azure first")
+       else empty end),
+      (.backends[0].ai.groups[1].providers[0].hostOverride? // empty
+       | select(. as $behind | [$rows[] | select(.alias == $behind)] == [])
+       | problem([$alias]; "no class profile has a row with \(.), the row behind it"))
     elif ($matches | length) == 0 then problem([$alias]; "no class profile has a row with this alias")
     elif ($matches | length) > 1 then problem([$alias]; "more than one class profile has this alias")
     else empty end;
 
 # The rendered config: the template, each alias route's row provider at its host and its row's
 # port, its /v1/models answer listing the alias with its row's model as root, and its Azure group
-# dropped when the alias's switch is off; an alias with no row, its Azure provider as the template
-# has it and its deployment as root; each host backend that names an alias, at that alias's row host
-# and port; each route's authorization rule, which refuses a key that doesn't list the route's
-# alias; and one key a [[keys]] entry, its class's template key with the entry's hash, consumer, and
-# aliases.
+# dropped when the alias's switch is off; an alias whose first group is Azure, its Azure provider as
+# the template has it, its deployment as root, and the row behind it at that row's host and port;
+# each host backend that names an alias, at that alias's row host and port; each route's
+# authorization rule, which refuses a key that doesn't list the route's alias; and one key a
+# [[keys]] entry, its class's template key with the entry's hash, consumer, and aliases.
 def render($rows; $keys; $overflow):
   .gateways.consumer.apiKey.keys as $templates
   | .gateways.consumer.apiKey.keys = [
@@ -143,25 +158,27 @@ def render($rows; $keys; $overflow):
   | .routes |= map(
       if alias_route then
         .name as $alias
-        | (if azure_only then {model: .backends[0].ai.groups[0].providers[0].provider.custom.model}
+        | (if azure_first then {model: .backends[0].ai.groups[0].providers[0].provider.custom.model}
            else $rows[] | select(.alias == $alias) end) as $served
         | (.policies.directResponse.conditional[]
            | select(.condition == "request.path == \"/v1/models\"") | .body)
           = ({object: "list",
               data: [{id: $alias, object: "model", owned_by: "gateway", root: $served.model}]}
              | tojson)
-        | if azure_only then .
+        | if azure_first then .
           else .backends[0].ai.groups[0].providers[0].hostOverride += ":\($served.port)" end
         | if ($overflow // {})[$alias] == false then .backends[0].ai.groups |= .[:1] else . end
       else . end)
-  | ([.routes[] | select(alias_route and (azure_only | not))
+  | ([.routes[] | select(alias_route and (azure_first | not))
       | {key: .name, value: .backends[0].ai.groups[0].providers[0].hostOverride}]
      | from_entries) as $hosts
-  | .routes[].backends[] |= if has("host") then .host = $hosts[.host] else . end;
+  | .routes[].backends[] |= if has("host") then .host = $hosts[.host] else . end
+  | (.routes[] | select(azure_first) | .backends[0].ai.groups[1:][].providers[].hostOverride)
+    |= $hosts[.];
 
 # The smoke's minimal request for each alias the rendered config routes, in its order, as
 # {alias, path, body}: an embedding of "ping" for the embedding alias, and a chat completion of
-# "ping" for any other, bounded at 1 output token, or 16 for an alias with no row.
+# "ping" for any other, bounded at 1 output token, or 16 for an alias whose first group is Azure.
 # See docs/gateway.md, "Operating the stack on gb10-2".
 def smoke_requests:
   [.routes[] | select(alias_route) | .name as $alias
@@ -170,7 +187,7 @@ def smoke_requests:
      else
        {alias: $alias, path: "/\($alias)/v1/chat/completions",
         body: {model: $alias, messages: [{role: "user", content: "ping"}],
-               max_tokens: (if azure_only then 16 else 1 end)}}
+               max_tokens: (if azure_first then 16 else 1 end)}}
      end];
 
 # The consumer and aliases of the rendered config's key whose SHA-256 is the hash given, as

@@ -22,8 +22,9 @@ tools/infer's, and docinfer's live tiers pass through the gateway under their ow
 ([client-tiers](../docs/findings/gateway.md#client-tiers)).
 
 A row is one vLLM container serving one model under its role's alias (`agent`, `vision`, `audio`,
-`embedding`); a host class is `gb10` or `strix-halo`. Torii's fifth alias, `frontier`, has no row:
-it is `gpt-5.2` on the overflow's Foundry account ([frontier](../docs/gateway.md#frontier)).
+`embedding`); a host class is `gb10` or `strix-halo`. Torii's fifth alias, `frontier`, has no row
+of its own: it is `gpt-5.2` on the overflow's Foundry account first, with the agent row behind it
+([frontier](../docs/gateway.md#frontier)).
 
 Each host serves one row, by [the placement rule](../docs/policy.md#placement); the gateway's config
 maps each row's alias to its host ([routes](../docs/gateway.md#routes)), and each row's port is in
