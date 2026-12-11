@@ -54,5 +54,5 @@ sha256 = "988221251735bce42032462a0fce1169cd3ed95b5bb224caba0121035a156bf2"
 [[keys]]
 consumer = "spike-go-harness"
 class = "interactive"
-aliases = ["agent", "frontier"]
+aliases = ["agent", "vision", "audio", "frontier"]
 sha256 = "dd29e80f8ce4eb76e2ac7296e88fc3011b0bff91724838c414a122cd083c03a9"
