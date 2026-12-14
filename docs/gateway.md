@@ -853,9 +853,10 @@ port. Torii sends it spans and the access log over OTLP gRPC at `otel-collector:
 `frontendPolicies.tracing` and `frontendPolicies.accessLog.otlp`; v1.8.1 deprecates the
 `config.tracing` form, which carries the same settings. The Collector also scrapes Torii's stats
 port, and its own metrics with go-web-service's `prometheus/self` receiver at `2e31ca4`. It sends
-traces to Tempo, metrics to Mimir, and logs to Loki, and Grafana has a datasource for each. The
-Collector is a compose service, so its host isn't a row host and the render looks up no tailnet
-address for it.
+traces to Tempo, metrics to Mimir, and logs to Loki, and Grafana has a datasource for each. Each
+pipeline batches with the `queue_batch` processor at its defaults, which send a batch at 8192 items
+or after 200 ms, as the `batch` processor, deprecated since v0.167.0, did. The Collector is a
+compose service, so its host isn't a row host and the render looks up no tailnet address for it.
 
 - **Traces.** agentgateway starts a span for every request that arrives without a trace
   (`randomSampling: "true"`, every request), traces under a sampled `traceparent` that arrives,
