@@ -272,11 +272,10 @@ hosting_gateway_secret_file() {
 }
 
 # Prints the bcrypt hash of the password given under the setting given, a salt with its cost or a
-# whole hash, which a right password gives back; prints nothing for a setting that isn't bcrypt's.
-# The host's perl makes it with crypt(3), and the password reaches no command's arguments:
+# whole hash, which a right password gives back, and nothing when the host has no bcrypt. The host's
+# perl makes it with crypt(3), and the password reaches no command's arguments:
 # hosting_gateway_crypt <password> <setting>.
 hosting_gateway_crypt() {
-  [[ $2 == \$2b\$* ]] || return 0
   # shellcheck disable=SC2016 # The variables are perl's.
   printf '%s\0%s' "$1" "$2" |
     perl -0 -e 'chomp(my ($password, $setting) = <STDIN>); print crypt($password, $setting) // ""'
@@ -287,36 +286,36 @@ hosting_gateway_crypt() {
 # Leaves a file that already takes the password as it is, so Torii reloads only on a change. Fails
 # when the host's perl gives no bcrypt hash. See docs/gateway.md, "Secrets and Postgres".
 hosting_gateway_ui_file() {
-  local directory=$HOSTING_GATEWAY_STATE/torii-ui setting hash=''
+  local directory=$HOSTING_GATEWAY_STATE/torii-ui cost="\$2b\$10\$" hash salt
   mkdir -p "$directory" || return
   chmod 755 "$directory" || return
   if [[ -f $directory/htpasswd ]]; then
-    setting=$(<"$directory/htpasswd")
-    setting=${setting#admin:}
-    hash=$(hosting_gateway_crypt "$1" "$setting") || return
+    hash=$(<"$directory/htpasswd")
+    hash=${hash#admin:}
+    if [[ $hash == "$cost"* && $(hosting_gateway_crypt "$1" "$hash") == "$hash" ]]; then
+      return
+    fi
   fi
-  if [[ -z $hash || $hash != "$setting" ]]; then
-    setting=$(head -c 16 /dev/urandom | base64 | tr + . | tr -d '=\n') || return
-    hash=$(hosting_gateway_crypt "$1" "\$2b\$10\$$setting") || return
-  fi
-  if [[ $hash != \$2b\$10\$* ]]; then
+  salt=$(head -c 16 /dev/urandom | base64 | tr + . | tr -d '=\n') || return
+  hash=$(hosting_gateway_crypt "$1" "$cost$salt") || return
+  if [[ $hash != "$cost"* ]]; then
     echo "hosting: this host's perl gives no bcrypt hash for Torii's UI password" >&2
     return 1
   fi
   hosting_gateway_secret_file torii-ui/htpasswd "admin:$hash"
 }
 
-# Builds and starts the stack, waiting for it: refuses unless the render
-# (hosting_gateway_render_in_place) has put the config, the override, and the env file in place,
-# and a config that puts no login on Torii's UI; reads the Foundry key and account and the two UIs'
-# passwords from fnox (hosting_gateway_secret), refusing before it writes anything when one is
-# missing; writes the key's and Grafana's secret files (hosting_gateway_secret_file) and the
-# password file of Torii's UI (hosting_gateway_ui_file); then runs compose with the account in its
-# environment, which no key or password enters, the stamp of Grafana's secret file, its time of
-# change, so that a changed password recreates Grafana, and buildx's default attestations off. See
-# docs/gateway.md, "Operating the stack on gb10-2".
+# Builds and starts the stack, waiting for it. Refuses a clone the render
+# (hosting_gateway_render_in_place) hasn't written the config, the override, and the env file into,
+# a config that puts no login on Torii's UI, and a key, account, or password fnox doesn't give
+# (hosting_gateway_secret), all before it writes anything. Then writes the Foundry key's and
+# Grafana's secret files (hosting_gateway_secret_file) and the password file of Torii's UI
+# (hosting_gateway_ui_file), and runs compose with buildx's default attestations off and, in its
+# environment, the account and the time Grafana's secret file last changed, which recreates Grafana
+# on a changed password. No key or password enters that environment. See docs/gateway.md,
+# "Operating the stack on gb10-2".
 hosting_gateway_up() {
-  local file key account ui_password grafana_password stamp
+  local file login key account ui_password grafana_password stamp
   for file in "$HOSTING_GATEWAY/config.yaml" "$HOSTING_GATEWAY_STATE/compose.override.yml" \
     "$HOSTING_GATEWAY_STATE/compose.env"; do
     if [[ ! -f $file ]]; then
@@ -324,8 +323,9 @@ hosting_gateway_up() {
       return 1
     fi
   done
-  if ! hosting_yq -o json '.' "$HOSTING_GATEWAY/config.yaml" |
-    jq -e '.ui.policies.basicAuth.htpasswd.file' >/dev/null 2>&1; then
+  login=$(hosting_yq '.ui.policies.basicAuth.htpasswd.file // ""' "$HOSTING_GATEWAY/config.yaml") ||
+    return
+  if [[ -z $login ]]; then
     echo "hosting: $HOSTING_GATEWAY/config.yaml puts no login on Torii's UI; hosting gateway" \
       "render writes it" >&2
     return 1
@@ -456,8 +456,8 @@ hosting_gateway_smoke() {
   since=$(date -u '+%Y-%m-%d %H:%M:%S+00')
   dir=$(mktemp -d) || return
   if hosting_gateway_status >/dev/null; then
-    hosting_gateway_smoke_line pass status "every container is running and neither Torii nor Grafana is\
- stranded"
+    hosting_gateway_smoke_line pass status \
+      "every container is running and neither Torii nor Grafana is stranded"
   else
     hosting_gateway_smoke_line FAIL status \
       "a container isn't running or Torii or Grafana is stranded; hosting gateway status shows which"
