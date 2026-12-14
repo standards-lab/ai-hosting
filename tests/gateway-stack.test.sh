@@ -5,8 +5,8 @@
 # Torii: each verb refuses a host that isn't gb10 before any docker call, render puts the config
 # and the addresses in place only once both are good and commits no address, up keeps the Foundry
 # key and the UIs' passwords off every command line and out of compose's environment and applies a
-# changed password, down, reset, and status act on the stack as they say, and smoke names each failing step and keeps the bulk key off every command
-# line and out of its output.
+# changed password, down, reset, and status act on the stack as they say, and smoke names each
+# failing step and keeps the bulk key off every command line and out of its output.
 # shellcheck source=tests/lib.sh
 source "$(dirname "$0")/lib.sh"
 # shellcheck source=lib/hosting.sh
@@ -17,13 +17,15 @@ foundry_account=fixture-account
 bulk_key=fixture-bulk-key
 ui_password=fixture-ui-password
 grafana_password=fixture-grafana-password
+# shellcheck disable=SC2016 # The dollar signs are the hash's.
+ui_password_hash='$2b$10$9JZywBNkuaJiLLBaMuhl4.6CpXfAt2I17kpSRRxA8E529mPSDXkja'
 rendered_config="ui: {policies: {basicAuth: {htpasswd: {file: /run/torii-ui/htpasswd}}}}"
 
 # Readies a gb10 host named gb10-2 holding a copy of the compose project, with docker, fnox, and
 # tailscale stubbed: tailscale gives this host 192.0.2.10 and each other row host its own address,
-# and fails for any host HOSTING_TEST_OFFLINE names; fnox gives the fixture Foundry key and account,
-# the fixture bulk key, and the fixture passwords (give_secrets); docker compose answers ps from the fake stack and exec from the fake
-# request log and Mimir, and docker run, the validation, fails when HOSTING_TEST_INVALID is set.
+# and fails for any host HOSTING_TEST_OFFLINE names; fnox gives the fixture secrets (give_secrets);
+# docker compose answers ps from the fake stack and exec from the fake request log and Mimir, and
+# docker run, the validation, fails when HOSTING_TEST_INVALID is set.
 ready_host() {
   cp -R "$repo/compose.yml" "$repo/compose" "$clone/"
   rm -f "$clone/compose/torii/config.yaml"
@@ -255,6 +257,7 @@ test_up_writes_the_key_file_and_starts_the_stack_with_the_account() {
   local secret
   ready_host
   rendered
+  write_stub perl "exec $(type -P perl) \"\$@\""
   run_hosting gateway up
   assert_equal status "$status" 0
   assert_equal stderr "$err" ""
@@ -262,6 +265,7 @@ test_up_writes_the_key_file_and_starts_the_stack_with_the_account() {
   assert_equal "key mode" "$(stat -c %a "$state/azure-foundry-key")" 644
   assert_equal "state mode" "$(stat -c %a "$state")" 700
   assert_equal docker "$(docker_calls)" "$(compose_call up --detach --wait --build)"
+  assert_contains calls "$(calls)" "perl "
   assert_contains env "$(<"$HOSTING_TEST_DOCKER/up-env")" "AZURE_FOUNDRY_ACCOUNT=$foundry_account"
   assert_contains env "$(<"$HOSTING_TEST_DOCKER/up-env")" "BUILDX_NO_DEFAULT_ATTESTATIONS=1"
   for secret in "$foundry_key" "$ui_password" "$grafana_password"; do
@@ -298,6 +302,36 @@ test_up_writes_each_uis_password() {
   assert_equal "Grafana's mode" "$(stat -c %a "$state/grafana-admin-password")" 644
   assert_equal "files holding the UI password" "$(grep -rl "$ui_password" "$state")" ""
   assert_equal "leftovers" "$(find "$state" -name '*.??????')" ""
+}
+
+test_up_keeps_a_bcrypt_hash_another_tool_made_of_the_password() {
+  ready_host
+  rendered
+  mkdir -p "$state/torii-ui"
+  printf 'admin:%s' "$ui_password_hash" >"$state/torii-ui/htpasswd"
+  run_hosting gateway up
+  assert_equal status "$status" 0
+  assert_equal htpasswd "$(<"$state/torii-ui/htpasswd")" "admin:$ui_password_hash"
+}
+
+test_up_refuses_when_perl_gives_no_bcrypt_hash() {
+  ready_host
+  rendered
+  write_stub perl 'cat >/dev/null'
+  run_hosting gateway up
+  assert_equal status "$status" 1
+  assert_equal stderr "$err" "hosting: this host's perl gives no bcrypt hash for Torii's\
+ UI password"
+  assert_equal docker "$(docker_calls)" ""
+  assert_equal htpasswd "$(find "$state/torii-ui" -type f)" ""
+}
+
+test_up_takes_the_config_render_writes() {
+  ready_host
+  run_hosting gateway render
+  run_hosting gateway up
+  assert_equal status "$status" 0
+  assert_equal stderr "$err" ""
 }
 
 test_up_leaves_an_unchanged_password_and_applies_a_changed_one() {
@@ -346,13 +380,24 @@ test_up_refuses_a_config_rendered_without_the_uis_login() {
   assert_equal calls "$(calls)" ""
 }
 
-test_each_ui_publishes_on_the_gateways_address_or_loopback() {
-  # shellcheck disable=SC2016 # The variable is compose's.
-  assert_equal ports "$(hosting_yq -o json 'explode(.)' "$repo"/compose/*.yml |
-    jq -r '.services[].ports // [] | .[]' | sort)" \
-    '${GATEWAY_ADDRESS:-127.0.0.1}:3000:3000
-${GATEWAY_ADDRESS:-127.0.0.1}:3001:3001
-${GATEWAY_ADDRESS:-127.0.0.1}:3002:3000'
+# Prints where the stack's compose files publish each port, as <address>:<host port>, with
+# GATEWAY_ADDRESS as the caller sets it, expanded by the shell, whose form compose's is.
+published_ports() {
+  local port
+  hosting_yq -o json '.' "$repo"/compose/*.yml | jq -r '.services[].ports // [] | .[]' |
+    while IFS= read -r port; do
+      eval "port=\"$port\""
+      echo "${port%:*}"
+    done | sort
+}
+
+test_every_port_publishes_on_the_gateways_address_or_loopback() {
+  assert_equal "with the address" "$(GATEWAY_ADDRESS=192.0.2.10 published_ports)" "192.0.2.10:3000
+192.0.2.10:3001
+192.0.2.10:3002"
+  assert_equal "without the address" "$(unset GATEWAY_ADDRESS && published_ports)" "127.0.0.1:3000
+127.0.0.1:3001
+127.0.0.1:3002"
 }
 
 test_up_refuses_when_fnox_gives_no_key() {
@@ -394,8 +439,7 @@ test_status_flags_a_stranded_torii() {
   run_hosting gateway status
   assert_equal status "$status" 1
   assert_contains stdout "$out" "gateway-torii-1 is stranded: it is on no network, so\
- 192.0.2.10:3000 is published nowhere; hosting gateway up\
- reattaches it"
+ 192.0.2.10:3000 is published nowhere; hosting gateway up reattaches it"
 }
 
 test_status_flags_a_stranded_grafana() {
@@ -405,9 +449,18 @@ test_status_flags_a_stranded_grafana() {
   run_hosting gateway status
   assert_equal status "$status" 1
   assert_contains stdout "$out" "gateway-grafana-1 is stranded: it is on no network, so\
- 192.0.2.10:3002 is published nowhere; hosting gateway up\
- reattaches it"
+ 192.0.2.10:3002 is published nowhere; hosting gateway up reattaches it"
   [[ $out != *"gateway-torii-1 is stranded"* ]] || fail "status flagged Torii"
+}
+
+test_status_fails_when_grafana_is_missing() {
+  ready_host
+  stack 1 1 torii gateway-torii-1 running "Up 2 hours"
+  sed -i 2d "$HOSTING_TEST_DOCKER/id"
+  jq '.[:1]' "$HOSTING_TEST_DOCKER/inspect" >"$tmp/inspect"
+  mv "$tmp/inspect" "$HOSTING_TEST_DOCKER/inspect"
+  run_hosting gateway status
+  assert_equal status "$status" 1
 }
 
 test_status_fails_on_a_stopped_service_or_no_stack() {
