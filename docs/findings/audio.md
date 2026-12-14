@@ -437,13 +437,15 @@ in a `python:3.15.3-slim` container on `framework-2`.
 ## audio-av-19.1.0
 
 The audio row on `framework` with av 19.1.0 in place of 19.0.2 in its image, on 2026-12-14, on
-branch `ai-hosting`, with vLLM v0.35.0 and the row's settings unchanged. av decodes the audio the
-row receives, and 19.1.0 bundles FFmpeg 9.1.
+branch `ai-hosting`. vLLM v0.35.0 and the row's settings are unchanged. av decodes the audio the row
+receives, and 19.1.0 bundles FFmpeg 9.1.
 
-`hosting engine update audio` built `ai-hosting/vllm-openai-rocm-audio:v0.35.0`,
+**The image.** `hosting engine update audio` built `ai-hosting/vllm-openai-rocm-audio:v0.35.0`,
 `sha256:2e18126af05145fe7c68adc31c505d60534a0b156d841bfb2f89cc9a7d7487e9`, and the row started on
-it at 11:30:04Z. Its KV cache held 485,343 tokens, as on 19.0.2. The laptop was on the hosts' LAN,
-its `tailscale ping` to `framework` direct, so it was the client:
+it at 11:30:04Z. Its KV cache held 485,343 tokens, as on 19.0.2.
+
+**The level.** The laptop was the client, since it was on the hosts' LAN, with `tailscale ping
+framework` direct:
 
 ```sh
 MISE_ENV=bench mise exec -- bench/short.sh --host framework --alias audio --cell av-19.1.0-audio
@@ -453,8 +455,8 @@ MISE_ENV=bench mise exec -- bench/short.sh --host framework --alias audio --cell
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | audio, framework | laptop | 48 streams, 300 s, 900 windows | 11:31:07–11:36:07 | 582/0/48 | 1.940 | 2.080 | 1,188 | 264.50 | 23.80 | 29.71 | 1.23 | 0.65 | 14/582 | misses |
 
-**The level holds, as it did on av 19.0.2** ([audio-miopen-rocm-10.1](#audio-miopen-rocm-101)'s
-575/0/48 and 1.917 requests a second): no request failed, `/health` answered after it, and the
-row's log held no av error.
+- **The level holds, as it did on av 19.0.2**: no request failed, `/health` answered after it, and
+  the row's log held no av error. [audio-miopen-rocm-10.1](#audio-miopen-rocm-101)'s level on 19.0.2
+  read 575/0/48 and 1.917 requests a second.
 
 **Tools:** vLLM v0.35.0, av 19.1.0, GuideLLM 0.9.0 on the laptop.
