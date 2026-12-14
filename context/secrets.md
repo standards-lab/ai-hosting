@@ -11,13 +11,16 @@ secrets and recipients. What follows is ai-hosting's own.
 - `AI_GATEWAY_TOKEN` is ai-hosting's own gateway key, consumer `ai-hosting` in the bulk class,
   issued by `hosting key issue` for the bulk class's checks and upgrade measures
   ([gateway document](../docs/gateway.md#keys)).
-- Two verbs call fnox, and the suite has no `secrets` group. `hosting gateway up` reads the
-  Foundry key and account from this file, and the [gateway
+- `GATEWAY_UI_PASSWORD` is the password of Torii's UI and `GRAFANA_ADMIN_PASSWORD` that of Grafana,
+  each for the user `admin`. [The passwords](../docs/gateway.md#the-passwords) gives the commands to
+  read, set, and change one.
+- Three verbs call fnox, and the suite has no `secrets` group. `hosting gateway up` reads the
+  Foundry key and account and the two passwords from ai-hosting's `fnox.toml`, and the [gateway
   document](../docs/gateway.md#secrets-and-postgres) says how each reaches Torii, the workspace's
-  agentgateway deployment, with no secret in the rendered config. `hosting key issue` writes an
-  issued key into the consumer repository's own `fnox.toml`, under the variable its `--variable`
-  names, and ai-hosting commits only its SHA-256, class, and aliases
-  ([gateway document](../docs/gateway.md#keys)).
+  agentgateway deployment, or Grafana, with no secret in the rendered config. `hosting gateway
+  smoke` reads `AI_GATEWAY_TOKEN`. `hosting key issue` writes an issued key into the consumer
+  repository's own `fnox.toml`, under the variable its `--variable` names, and ai-hosting commits
+  only its SHA-256, class, and aliases ([gateway document](../docs/gateway.md#keys)).
 - `scripts/lint-secrets.sh` is the principle's `lint-secrets`. go-ai, docinfer, and
   spike-go-harness carry copies that differ only in their `See` line. capstone-bunrei,
   capstone-mikoshi, and capstone-data-intelligence carry the same rules in

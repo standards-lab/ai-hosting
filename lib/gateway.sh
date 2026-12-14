@@ -4,7 +4,7 @@
 # profiles, each key from keys.toml, and the switches in overflow.toml; the validation of a config
 # with the pinned agentgateway image; the two together, which put a config in place, with the
 # compose override holding each row host's tailnet address, only once it validates; and the
-# compose stack the gateway group runs on gb10-2, its Foundry key read from fnox; and the smoke
+# compose stack the gateway group runs on gb10-2, its secrets read from fnox; and the smoke
 # that checks the running stack under the bulk key. Sourced by lib/hosting.sh. See docs/gateway.md.
 
 # The clone's root, holding the stack's compose.yml and fnox.toml.
@@ -15,8 +15,8 @@ HOSTING_GATEWAY_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 HOSTING_GATEWAY=$HOSTING_GATEWAY_ROOT/compose/torii
 
 # The gitignored directory, 0700, holding what the stack reads that the clone commits no copy of:
-# the Foundry key's secret file, which compose/torii.yml names, and the render's compose
-# override and env file, which hold the tailnet addresses.
+# the files up writes its secrets to (hosting_gateway_up), and the render's compose override and
+# env file, which hold the tailnet addresses.
 HOSTING_GATEWAY_STATE=$HOSTING_GATEWAY_ROOT/.state/gateway
 
 # Runs jq with the program given, which may call lib/profile.jq's and lib/gateway.jq's
@@ -190,10 +190,10 @@ hosting_gateway_hosts() {
 # Writes the stack's compose override and env file into HOSTING_GATEWAY_STATE from the config at
 # the path given, after hosting_tailnet_address: the override, compose.override.yml, gives
 # Torii an extra_hosts entry for each row host the config names (hosting_gateway_hosts);
-# the env file, compose.env, sets GATEWAY_ADDRESS, where the consumer port is published, to this
-# host's tailnet address. That one lookup also serves the row host this host is, by its short
-# name; tailscale gives each other host's. Prints no address, and fails, writing neither file,
-# when a host has none. See docs/gateway.md, "Operating the stack on gb10-2".
+# the env file, compose.env, sets GATEWAY_ADDRESS, where the consumer port and the two UIs are
+# published, to this host's tailnet address. That one lookup also serves the row host this host is,
+# by its short name; tailscale gives each other host's. Prints no address, and fails, writing
+# neither file, when a host has none. See docs/gateway.md, "Operating the stack on gb10-2".
 hosting_gateway_addresses() {
   local hosts host address entries=() override env
   hosts=$(hosting_gateway_hosts "$1") || return
@@ -255,27 +255,68 @@ hosting_gateway_secret() {
   printf '%s' "$value"
 }
 
-# Writes the key given to the Foundry key's secret file, azure-foundry-key in
-# HOSTING_GATEWAY_STATE, which compose/torii.yml names: 0644, so Torii's uid 65532
-# reads it, in the 0700 directory. The key reaches no command's arguments. See docs/gateway.md,
-# "Secrets and Postgres".
-hosting_gateway_key_file() {
-  local file
+# Writes the value given to the file given in HOSTING_GATEWAY_STATE, which a service's compose file
+# mounts: 0644, so the container's uid reads it, in the 0700 directory. Leaves a file that already
+# holds the value as it is, and puts a new one in place by rename. The value reaches no command's
+# arguments: hosting_gateway_secret_file <name> <value>. See docs/gateway.md, "Secrets and
+# Postgres".
+hosting_gateway_secret_file() {
+  local path=$HOSTING_GATEWAY_STATE/$1 file
   mkdir -p "$HOSTING_GATEWAY_STATE" || return
   chmod 700 "$HOSTING_GATEWAY_STATE" || return
-  file=$(mktemp "$HOSTING_GATEWAY_STATE/azure-foundry-key.XXXXXX") || return
-  printf '%s' "$1" >"$file" && chmod 644 "$file" &&
-    mv "$file" "$HOSTING_GATEWAY_STATE/azure-foundry-key"
+  if [[ -f $path && $(<"$path") == "$2" ]]; then
+    return
+  fi
+  file=$(mktemp "$path.XXXXXX") || return
+  printf '%s' "$2" >"$file" && chmod 644 "$file" && mv "$file" "$path"
+}
+
+# Prints the bcrypt hash of the password given under the setting given, a salt with its cost or a
+# whole hash, which a right password gives back; prints nothing for a setting that isn't bcrypt's.
+# The host's perl makes it with crypt(3), and the password reaches no command's arguments:
+# hosting_gateway_crypt <password> <setting>.
+hosting_gateway_crypt() {
+  [[ $2 == \$2b\$* ]] || return 0
+  # shellcheck disable=SC2016 # The variables are perl's.
+  printf '%s\0%s' "$1" "$2" |
+    perl -0 -e 'chomp(my ($password, $setting) = <STDIN>); print crypt($password, $setting) // ""'
+}
+
+# Writes the password file of Torii's UI, torii-ui/htpasswd in HOSTING_GATEWAY_STATE, whose
+# directory compose/torii.yml mounts: the user admin, with the bcrypt hash of the password given.
+# Leaves a file that already takes the password as it is, so Torii reloads only on a change. Fails
+# when the host's perl gives no bcrypt hash. See docs/gateway.md, "Secrets and Postgres".
+hosting_gateway_ui_file() {
+  local directory=$HOSTING_GATEWAY_STATE/torii-ui setting hash=''
+  mkdir -p "$directory" || return
+  chmod 755 "$directory" || return
+  if [[ -f $directory/htpasswd ]]; then
+    setting=$(<"$directory/htpasswd")
+    setting=${setting#admin:}
+    hash=$(hosting_gateway_crypt "$1" "$setting") || return
+  fi
+  if [[ -z $hash || $hash != "$setting" ]]; then
+    setting=$(head -c 16 /dev/urandom | base64 | tr + . | tr -d '=\n') || return
+    hash=$(hosting_gateway_crypt "$1" "\$2b\$10\$$setting") || return
+  fi
+  if [[ $hash != \$2b\$10\$* ]]; then
+    echo "hosting: this host's perl gives no bcrypt hash for Torii's UI password" >&2
+    return 1
+  fi
+  hosting_gateway_secret_file torii-ui/htpasswd "admin:$hash"
 }
 
 # Builds and starts the stack, waiting for it: refuses unless the render
-# (hosting_gateway_render_in_place) has put the config, the override, and the env file in place;
-# reads the Foundry key and account from fnox (hosting_gateway_secret) and writes the key's secret
-# file (hosting_gateway_key_file); then runs compose with the account in its environment, which
-# the key never enters, and buildx's default attestations off. See docs/gateway.md, "Operating
-# the stack on gb10-2".
+# (hosting_gateway_render_in_place) has put the config, the override, and the env file in place,
+# and a config that puts no login on Torii's UI; reads the Foundry key and account and the two UIs'
+# passwords from fnox (hosting_gateway_secret), refusing before it writes anything when one is
+# missing; writes the key's and Grafana's secret files (hosting_gateway_secret_file) and the
+# password file of Torii's UI (hosting_gateway_ui_file); then runs compose with the account in its
+# environment, which no key or password enters, the stamp of Grafana's secret file, its time of
+# change, so that a changed password recreates Grafana, and buildx's default attestations off. See
+# docs/gateway.md, "Operating the stack on gb10-2".
 hosting_gateway_up() {
-  local file key account
+  local file key account ui_password grafana_password stamp
   for file in "$HOSTING_GATEWAY/config.yaml" "$HOSTING_GATEWAY_STATE/compose.override.yml" \
     "$HOSTING_GATEWAY_STATE/compose.env"; do
     if [[ ! -f $file ]]; then
@@ -283,19 +324,31 @@ hosting_gateway_up() {
       return 1
     fi
   done
+  if ! hosting_yq -o json '.' "$HOSTING_GATEWAY/config.yaml" |
+    jq -e '.ui.policies.basicAuth.htpasswd.file' >/dev/null 2>&1; then
+    echo "hosting: $HOSTING_GATEWAY/config.yaml puts no login on Torii's UI; hosting gateway" \
+      "render writes it" >&2
+    return 1
+  fi
   key=$(hosting_gateway_secret AZURE_FOUNDRY_KEY) || return
   account=$(hosting_gateway_secret AZURE_FOUNDRY_ACCOUNT) || return
-  hosting_gateway_key_file "$key" || return
-  AZURE_FOUNDRY_ACCOUNT=$account BUILDX_NO_DEFAULT_ATTESTATIONS=1 \
-    hosting_gateway_compose up --detach --wait --build
+  ui_password=$(hosting_gateway_secret GATEWAY_UI_PASSWORD) || return
+  grafana_password=$(hosting_gateway_secret GRAFANA_ADMIN_PASSWORD) || return
+  hosting_gateway_secret_file azure-foundry-key "$key" || return
+  hosting_gateway_secret_file grafana-admin-password "$grafana_password" || return
+  hosting_gateway_ui_file "$ui_password" || return
+  stamp=$(stat -c %.Y "$HOSTING_GATEWAY_STATE/grafana-admin-password") || return
+  AZURE_FOUNDRY_ACCOUNT=$account GRAFANA_ADMIN_PASSWORD_STAMP=$stamp \
+    BUILDX_NO_DEFAULT_ATTESTATIONS=1 hosting_gateway_compose up --detach --wait --build
 }
 
 # Prints a table of the stack's containers, each service's container, state, and status, then
-# flags Torii, the one container bound to gb10-2's tailnet address, when it is stranded
-# (hosting_observe_stranded). Fails when the stack has no container, any is not running, or
-# Torii is stranded, and when Docker does.
+# flags Torii and Grafana, the containers bound to gb10-2's tailnet address, each when it is
+# stranded (hosting_observe_stranded). Fails when the stack has no container, any is not running,
+# or Torii or Grafana is missing or stranded, and when Docker does.
 hosting_gateway_status() {
-  local containers service name state status id row address published networks flag fail=0
+  local containers service name state status ids rows address published networks flag flags=() \
+    fail=0
   containers=$(hosting_gateway_compose ps --all \
     --format '{{.Service}}'$'\t''{{.Name}}'$'\t''{{.State}}'$'\t''{{.Status}}') || return
   if [[ -z $containers ]]; then
@@ -307,14 +360,21 @@ hosting_gateway_status() {
     printf '%-16s %-30s %-10s %s\n' "$service" "$name" "$state" "$status"
     [[ $state == running ]] || fail=1
   done <<<"$containers"
-  id=$(hosting_gateway_compose ps --all --quiet torii) || return
-  [[ -n $id ]] || return 1
-  row=$(hosting_observe_inspect com.docker.compose.service "$id") || return
-  IFS=$'\t' read -r _ _ name state address published networks <<<"$row"
-  if [[ $state == running ]] && flag=$(hosting_observe_stranded "$name" "$address" "$published" \
-    "$networks"); then
-    hosting_observe_flags "$flag"
-    fail=1
+  ids=$(hosting_gateway_compose ps --all --quiet torii grafana) || return
+  [[ -n $ids ]] || return 1
+  # shellcheck disable=SC2086 # One container ID a word.
+  rows=$(hosting_observe_inspect com.docker.compose.service $ids) || return
+  (($(wc -l <<<"$rows") == 2)) || fail=1
+  while IFS=$'\t' read -r _ _ name state address published networks; do
+    [[ $state == running ]] || continue
+    if flag=$(hosting_observe_stranded "$name" "$address" "$published" "$networks" \
+      "hosting gateway up"); then
+      flags+=("$flag")
+      fail=1
+    fi
+  done <<<"$rows"
+  if ((${#flags[@]})); then
+    hosting_observe_flags "${flags[@]}"
   fi
   return "$fail"
 }
@@ -396,10 +456,11 @@ hosting_gateway_smoke() {
   since=$(date -u '+%Y-%m-%d %H:%M:%S+00')
   dir=$(mktemp -d) || return
   if hosting_gateway_status >/dev/null; then
-    hosting_gateway_smoke_line pass status "every container is running and Torii isn't stranded"
+    hosting_gateway_smoke_line pass status "every container is running and neither Torii nor Grafana is\
+ stranded"
   else
     hosting_gateway_smoke_line FAIL status \
-      "a container isn't running or Torii is stranded; hosting gateway status shows which"
+      "a container isn't running or Torii or Grafana is stranded; hosting gateway status shows which"
     fail=1
   fi
   while IFS= read -r request; do

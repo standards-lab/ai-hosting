@@ -475,7 +475,8 @@ test_a_config_that_validates_is_renamed_into_place_readable_by_the_image_user() 
   assert_equal mode "$(stat -c %a "$HOSTING_GATEWAY/config.yaml")" 644
   assert_equal copies "$(find "$HOSTING_GATEWAY" -name 'config.yaml.*')" ""
   assert_contains docker "$(calls)" "docker run --rm --network none --volume $HOSTING_GATEWAY:/config:ro"
-  assert_contains docker "$(calls)" ":/run/secrets/azure-foundry-key:ro --env AZURE_FOUNDRY_ACCOUNT=validate cr.agentgateway.dev/agentgateway:v"
+  assert_contains docker "$(calls)" ":/run/secrets/azure-foundry-key:ro "
+  assert_contains docker "$(calls)" ":/run/torii-ui/htpasswd:ro --env AZURE_FOUNDRY_ACCOUNT=validate cr.agentgateway.dev/agentgateway:v"
   assert_contains docker "$(calls)" " -f /config/config.yaml."
   assert_contains docker "$(calls)" " --validate-only"
 }

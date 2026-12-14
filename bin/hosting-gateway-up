@@ -2,10 +2,12 @@
 # hosting:summary=Builds and starts the gateway's stack on the rendered config
 # `hosting gateway up`: refuses a host whose class isn't gb10, gb10-2's, before it touches
 # Docker, and a clone the render hasn't written the config, the compose override, and the env file
-# into; then reads the Foundry key and account from fnox.toml, writes the key's secret file under
-# .state/gateway, and builds and starts the stack, waiting for it, with the account in compose's
-# environment and the render's addresses applied (hosting_gateway_up in lib/gateway.sh). The key
-# reaches no command line and no command's environment. See docs/gateway.md.
+# into or whose config puts no login on Torii's UI; then reads the Foundry key and account and the
+# passwords of Torii's UI and Grafana from fnox.toml, refusing when one is missing, writes their
+# files under .state/gateway, and builds and starts the stack, waiting for it, with the account in
+# compose's environment, the render's addresses applied, and a changed password in force
+# (hosting_gateway_up in lib/gateway.sh). No key or password reaches a command line or a command's
+# environment. See docs/gateway.md.
 set -euo pipefail
 
 # shellcheck source=lib/hosting.sh
