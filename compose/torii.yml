@@ -1,6 +1,7 @@
 # Torii, the gateway in front of the hosted rows, reading its rendered config from
-# compose/torii/ read-only and the Foundry key from a Compose secret, with its consumer port
-# published on the address GATEWAY_ADDRESS names and its UI on the host's loopback only.
+# compose/torii/ read-only, the Foundry key from a Compose secret, and its UI's password file from
+# .state/gateway/torii-ui/, with its consumer port and its UI published on the address
+# GATEWAY_ADDRESS names.
 # See docs/gateway.md
 services:
   torii:
@@ -10,13 +11,19 @@ services:
     restart: unless-stopped
     ports:
       - "${GATEWAY_ADDRESS:-127.0.0.1}:3000:3000"
-      - "127.0.0.1:3001:3001"
+      - "${GATEWAY_ADDRESS:-127.0.0.1}:3001:3001"
     environment:
       - AZURE_FOUNDRY_ACCOUNT
     secrets:
       - azure-foundry-key
     volumes:
       - ./torii:/config:ro
+      - type: bind
+        source: ../.state/gateway/torii-ui
+        target: /run/torii-ui
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       postgres:
         condition: service_healthy

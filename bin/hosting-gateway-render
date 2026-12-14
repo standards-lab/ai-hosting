@@ -4,10 +4,10 @@
 # Docker, and one with no tailnet address; then renders Torii's config from the template,
 # the class profiles, the key list, and the overflow switches, validates a copy with the pinned
 # image, writes the stack's compose override and env file under .state/gateway, holding each row
-# host's tailnet address and the address the consumer port is published on, and only then renames
-# the copy to compose/torii/config.yaml (hosting_gateway_render_in_place in lib/gateway.sh).
-# Leaves the config, the override, and the env file as they were when any step fails. Prints no
-# address. See docs/gateway.md.
+# host's tailnet address and the address the consumer port and the two UIs are published on, and
+# only then renames the copy to compose/torii/config.yaml
+# (hosting_gateway_render_in_place in lib/gateway.sh). Leaves the config, the override, and the env
+# file as they were when any step fails. Prints no address. See docs/gateway.md.
 set -euo pipefail
 
 # shellcheck source=lib/hosting.sh

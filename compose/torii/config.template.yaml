@@ -48,6 +48,12 @@ gateways:
 
 ui:
   gateways: ui
+  policies:
+    basicAuth:
+      mode: strict
+      realm: Torii
+      htpasswd:
+        file: /run/torii-ui/htpasswd
 
 routes:
 - name: agent

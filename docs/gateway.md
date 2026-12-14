@@ -45,8 +45,9 @@ The requirements come from the coordinator's AI hosting note (standards-lab
    ([Capacity and cloud spend](#capacity-and-cloud-spend)).
 6. **Telemetry with no content.** Traces, metrics, and logs in the stack's own stores, and a
    request log in Postgres holding metadata only ([Telemetry](#telemetry)).
-7. **No secret in the clone's rendered files.** The Foundry key and account come from ai-hosting's
-   fnox when the stack starts ([Secrets and Postgres](#secrets-and-postgres)).
+7. **No secret in the clone's rendered files.** The Foundry key and account and the passwords of
+   Torii's UI and Grafana come from ai-hosting's fnox when the stack starts
+   ([Secrets and Postgres](#secrets-and-postgres)).
 8. **No tailnet identifier committed.** Hosts go by short name; their addresses are looked up on
    gb10-2 at render ([Operating the stack on gb10-2](#operating-the-stack-on-gb10-2)).
 
@@ -63,13 +64,13 @@ the observability services.
 
 | Service | Image | Publishes | Holds |
 | --- | --- | --- | --- |
-| Torii | `cr.agentgateway.dev/agentgateway` | the consumer port, 3000, on gb10-2's tailnet address; the UI, 3001, on gb10-2's loopback | nothing; reads its config from the mounted directory |
+| Torii | `cr.agentgateway.dev/agentgateway` | the consumer port, 3000, and the UI, 3001, on gb10-2's tailnet address | nothing; reads its config from the mounted directory |
 | Postgres | `postgres` | nothing | the request log |
 | OpenTelemetry Collector | `otel/opentelemetry-collector-contrib` | nothing | nothing |
 | Tempo | `grafana/tempo` | nothing | traces, 24 h |
 | Mimir | `grafana/mimir` | nothing | metrics |
 | Loki | `grafana/loki` | nothing | logs |
-| Grafana | `grafana/grafana` | 3002 on gb10-2's loopback | its own state |
+| Grafana | `grafana/grafana` | 3002 on gb10-2's tailnet address | its own state |
 
 Torii's admin API stays on the container's own loopback (`adminAddr: localhost:15000`), so no
 published port reaches it, and its stats port, 15020, is reached only by the Collector on the
@@ -802,9 +803,27 @@ The rendered config holds no secret, and neither does any file the render writes
 - **The Foundry account name** reaches Torii through its environment, `${AZURE_FOUNDRY_ACCOUNT}`
   in each Azure provider's `hostOverride`, because `hostOverride` has no file form. `up` reads it
   from fnox and passes it to compose; with it unset, agentgateway refuses the config at start.
-- **The consumer port's address**, `GATEWAY_ADDRESS`, defaults to `127.0.0.1` in
-  `compose/torii.yml`, so a compose run without the render's env file binds the loopback only,
-  never every interface.
+- **The password of Torii's UI**, `GATEWAY_UI_PASSWORD`, reaches Torii only as a bcrypt hash. `up`
+  reads the password from fnox and writes the user `admin` with the hash to
+  `.state/gateway/torii-ui/htpasswd`, unless the file there already takes the password.
+  - The hash comes from crypt(3), called through the host's own `perl`. `up` fails on a host whose
+    `perl` gives no bcrypt hash.
+  - agentgateway v1.8.1 accepts bcrypt and the weaker `apr1`, and refuses the SHA-512 hash that
+    `openssl passwd -6` makes.
+  - The bcrypt cost is 10. Every request to the UI pays it, about 50 ms each on the laptop.
+  - Torii mounts the file's directory, not the file, so a replaced file reaches the container, and
+    agentgateway reloads it in place.
+- **Grafana's admin password**, `GRAFANA_ADMIN_PASSWORD`, reaches Grafana as a Compose secret, from
+  a file `up` writes as it writes the Foundry key's.
+  - The image's entrypoint sets the password with `grafana cli` before Grafana listens. Grafana
+    therefore never answers to `admin`/`admin` on a new volume, or to an old password on an existing
+    one. `GF_SECURITY_ADMIN_PASSWORD` isn't used, since Grafana reads it only when it creates its
+    database.
+  - A label on the container holds the time the secret file last changed, so `up` recreates Grafana
+    for a changed password and not for an unchanged one.
+- **The published address**, `GATEWAY_ADDRESS`, is where the consumer port, Torii's UI, and Grafana
+  are published. It defaults to `127.0.0.1` in `compose/torii.yml` and `compose/grafana.yml`, so a
+  compose run without the render's env file binds the loopback only, never every interface.
 - **Postgres** uses a committed development credential, `agentgateway`, in its Dockerfile and the
   config's database URL. It publishes no port, so only the stack reaches it, and it holds request
   metadata, no content. The [development-secrets
@@ -853,9 +872,11 @@ port. Torii sends it spans and the access log over OTLP gRPC at `otel-collector:
 `frontendPolicies.tracing` and `frontendPolicies.accessLog.otlp`; v1.8.1 deprecates the
 `config.tracing` form, which carries the same settings. The Collector also scrapes Torii's stats
 port, and its own metrics with go-web-service's `prometheus/self` receiver at `2e31ca4`. It sends
-traces to Tempo, metrics to Mimir, and logs to Loki, and Grafana has a datasource for each. The
-Collector is a compose service, so its host isn't a row host and the render looks up no tailnet
-address for it.
+traces to Tempo, metrics to Mimir, and logs to Loki, and Grafana has a datasource for each. Each
+pipeline batches with the `queue_batch` processor at its defaults, which send a batch at 8192 items
+or after 200 ms. Those are also the defaults of the `batch` processor, which the Collector
+deprecates as of v0.167.0. The Collector is a compose service, so its host isn't a row host and the
+render looks up no tailnet address for it.
 
 - **Traces.** agentgateway starts a span for every request that arrives without a trace
   (`randomSampling: "true"`, every request), traces under a sampled `traceparent` that arrives,
@@ -883,10 +904,65 @@ address for it.
 
 ### The UI and Grafana
 
-Torii's UI, read-only, is on gb10-2's loopback at port 3001, and Grafana at 3002, each reached
-through an SSH tunnel to gb10-2. On route `ai` with no `llm` section the UI's sidebar doesn't link
-Logs and Analytics, which load by URL at `/ui/llm/logs` and `/ui/llm/analytics`
+Torii's UI and Grafana open in a browser on any tailnet device. The user of each is `admin`.
+
+| Page | URL | Password |
+| --- | --- | --- |
+| Torii's UI, read-only | `http://gb10-2:3001/ui` | `GATEWAY_UI_PASSWORD` |
+| Torii's request log | `http://gb10-2:3001/ui/llm/logs` | `GATEWAY_UI_PASSWORD` |
+| Torii's usage and cost | `http://gb10-2:3001/ui/llm/analytics` | `GATEWAY_UI_PASSWORD` |
+| Grafana, whose **Explore** page queries the traces, metrics, and logs | `http://gb10-2:3002` | `GRAFANA_ADMIN_PASSWORD` |
+
+Open the request log and the usage page by URL: the UI's sidebar links them, as Logs and Analytics,
+only when the config has an `llm` section, and Torii's has none
 ([watch register](watch.md#agentgateway-ui-links-logs-and-analytics-only-with-an-llm-section)).
+
+The browser itself prompts for the UI's password, which the UI's API requires too. Grafana has its
+own sign-in page and no anonymous access. Both are served over plain HTTP, and the tailnet encrypts
+the traffic between devices.
+
+#### Reading, setting, and changing the passwords
+
+Both passwords are in ai-hosting's `fnox.toml`. Run these commands in a clone of ai-hosting on a
+device whose age identity is among the file's recipients. Where a command names
+`GATEWAY_UI_PASSWORD`, name `GRAFANA_ADMIN_PASSWORD` instead for Grafana's.
+
+**Read one:**
+
+```sh
+fnox -c ./fnox.toml get GATEWAY_UI_PASSWORD
+fnox -c ./fnox.toml get GRAFANA_ADMIN_PASSWORD
+```
+
+**Set one** that `fnox.toml` doesn't hold yet, by generating it and then describing it:
+
+```sh
+fnox -c ./fnox.toml set GATEWAY_UI_PASSWORD --generate -p age
+fnox -c ./fnox.toml set GATEWAY_UI_PASSWORD -d "<what it is, what reads it, how to generate your own>"
+```
+
+**Change one:**
+
+1. Generate a new value. The description stays:
+
+   ```sh
+   fnox -c ./fnox.toml set GATEWAY_UI_PASSWORD --generate --force -p age
+   ```
+
+   To choose the value yourself, leave out `--generate --force` and type it at the prompt.
+2. Commit `fnox.toml`, and bring the commit to gb10-2's clone.
+3. On gb10-2, run `hosting gateway up`. The new password then works and the old one is
+   refused. Torii takes its new password without a restart, so no alias stops. Grafana is recreated,
+   and is away for some seconds.
+
+Grafana treats its password in three ways of its own:
+
+- Change it here, not in Grafana. A password set in Grafana lasts only until the container next
+  starts.
+- A browser already signed in stays signed in after a change. To end its session, sign in with the
+  new password and revoke the session under **Profile**, **Sessions**.
+- After five wrong passwords in a row, Grafana refuses `admin` for five minutes, even with the right
+  password.
 
 ## Operating the stack on gb10-2
 
@@ -897,10 +973,10 @@ isn't `gb10` before touching Docker.
 | --- | --- |
 | `hosting gateway render` | Renders Torii's config from the template, the class profiles, the key list, and the switches, validating each input first; validates a copy with the pinned image; writes the compose override and env file; and only then renames the copy to `compose/torii/config.yaml` |
 | `hosting gateway validate` | Validates the rendered config with the pinned image on no network, changing nothing |
-| `hosting gateway up` | Refuses until the render has written the config, the override, and the env file; reads the Foundry key and account from fnox; builds and starts the stack, waiting for it |
+| `hosting gateway up` | Refuses until the render has written the config, the override, and the env file; reads the Foundry key and account and the passwords of Torii's UI and Grafana from fnox, refusing when one is missing; builds and starts the stack, waiting for it, and applies a changed password |
 | `hosting gateway down` | Stops the stack and removes its containers and network, keeping its volumes: the request log and the telemetry stores |
 | `hosting gateway reset` | Stops the stack and drops its volumes |
-| `hosting gateway status` | Each container's state and status, and Torii flagged when it is stranded, with the command that recovers it |
+| `hosting gateway status` | Prints each container's state and status, and flags Torii or Grafana when it is stranded, with the command that recovers it |
 | `hosting gateway smoke` | Refuses until the render has written the config and env file, and until fnox gives the bulk key the config holds, listing every alias; then runs the smoke, one line a step, exiting nonzero when any fails |
 
 **What render derives, and why.** A container on gb10-2 can't resolve a tailnet short name: the
@@ -909,10 +985,10 @@ resolver doesn't know the tailnet's names. So the render reads each row host fro
 config's routes, their `hostOverride`s and host backends, looks up its tailnet address
 (`tailscale ip -4`; gb10-2's own from the host), and writes `.state/gateway/compose.override.yml`,
 which gives Torii an `extra_hosts` entry per row host. It also writes `.state/gateway/compose.env`,
-setting `GATEWAY_ADDRESS` to gb10-2's tailnet address, where the consumer port is published.
-Deriving the hosts from the config keeps the alias-to-host map in one home, and the addresses stay
-in gitignored files, so no tailnet identifier is committed. Every `gateway` verb runs compose with
-both files when they are present.
+setting `GATEWAY_ADDRESS` to gb10-2's tailnet address, where the consumer port, Torii's UI, and
+Grafana are published. Deriving the hosts from the config keeps the alias-to-host map in one home,
+and the addresses stay in gitignored files, so no tailnet identifier is committed. Every `gateway`
+verb runs compose with both files when they are present.
 
 **Reloads.** agentgateway watches its config and reloads routes, keys, buckets, and switches in
 place, so a render is all a change to them needs; a reload builds the backends again, which clears
@@ -929,8 +1005,13 @@ its container on every `up`. The variable turns buildx's default attestation off
 sets `provenance:` ([priority.md][f-priority], "Why Postgres was recreated", under "Slice 2 ·
 overflow").
 
-**Status.** `status` checks Torii alone for a stranded container, since it is the one container
-bound to gb10-2's tailnet address; the Collector publishes no port.
+**The login check.** `up` refuses a rendered config that puts no login on Torii's UI, since the UI is
+published on the tailnet address. `hosting gateway render` writes a config with the login.
+
+**Status.** `status` checks only Torii and Grafana for a stranded container, since no other service
+publishes a port. When either is on no network, recover it with `hosting gateway up`, which returns
+it to the stack's network. `docker network connect bridge`, which recovers a row, would publish the
+port again but leave the container cut off from the stack's other services.
 
 **The smoke.** After a redeploy, `hosting gateway smoke` checks the stack: `status`, each alias's
 `/models` and one minimal request per alias under the bulk key, those requests in the request log,
@@ -1017,6 +1098,10 @@ What the design settled, beyond what the sections above give:
   always active ([Frontier](#frontier)). Rejected: a gateway-side setting for the preference.
 - **Postgres uses a committed development credential:** it publishes no port and holds metadata,
   no content.
+- **Torii's UI and Grafana are on the tailnet, each behind its own password** for the user `admin`,
+  held in ai-hosting's `fnox.toml`. Rejected: publishing them on the loopback, reached through an SSH
+  tunnel; an open UI on the tailnet; Tailscale identity, which needs Tailscale Serve and ties access
+  to the tailnet; and anonymous access to Grafana, whose Viewer role can't use Explore.
 - **No off-LAN path.** The gateway serves tailnet peers on their direct path: no peer relay, no
   client timeouts sized for a relayed path.
 - **Embedding has no cloud fallback** ([Overflow](#overflow)); its unrouted Azure deployment is

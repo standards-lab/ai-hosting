@@ -27,7 +27,7 @@ receivers:
             - targets: ["localhost:8888"]
 
 processors:
-  batch: {}
+  queue_batch: {}
 
 exporters:
   otlp_grpc/tempo:
@@ -52,13 +52,13 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [batch]
+      processors: [queue_batch]
       exporters: [otlp_grpc/tempo]
     metrics:
       receivers: [otlp, prometheus/agentgateway, prometheus/self]
-      processors: [batch]
+      processors: [queue_batch]
       exporters: [prometheus_remote_write/mimir]
     logs:
       receivers: [otlp]
-      processors: [batch]
+      processors: [queue_batch]
       exporters: [otlp_http/loki]

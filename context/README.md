@@ -57,9 +57,9 @@ planned capability's note also lists what is open at the plan of the task that b
   telemetry; the `gateway` group runs it and the `key` group issues consumers' keys
   ([docs/gateway.md](../docs/gateway.md), [gateway.md](gateway.md)). The embedding route has no
   cloud fallback.
-- **Secrets** (built): the Foundry key and account and ai-hosting's bulk gateway key,
-  age-encrypted in ai-hosting's committed `fnox.toml`, each described, and checked by
-  `scripts/lint-secrets.sh` ([secrets.md](secrets.md)).
+- **Secrets** (built): the Foundry key and account, ai-hosting's bulk gateway key, and the
+  passwords of Torii's UI and Grafana, age-encrypted in ai-hosting's committed `fnox.toml`, each
+  described, and checked by `scripts/lint-secrets.sh` ([secrets.md](secrets.md)).
 - **Runbooks** (built): one per host class, `classes/<class>/runbook.md`: the root steps, the
   suite's install, and each row's commands ([gb10](../classes/gb10/runbook.md),
   [strix-halo](../classes/strix-halo/runbook.md)).

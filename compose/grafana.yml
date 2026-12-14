@@ -1,4 +1,5 @@
-# Grafana, over Tempo, Mimir, and Loki, published on the host's loopback only.
+# Grafana, over Tempo, Mimir, and Loki, its admin password from a Compose secret, published on the
+# address GATEWAY_ADDRESS names.
 # See docs/gateway.md
 services:
   grafana:
@@ -6,7 +7,11 @@ services:
       context: grafana
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3002:3000"
+      - "${GATEWAY_ADDRESS:-127.0.0.1}:3002:3000"
+    labels:
+      ai-hosting.grafana-admin-password-stamp: ${GRAFANA_ADMIN_PASSWORD_STAMP:-}
+    secrets:
+      - grafana-admin-password
     volumes:
       - gateway-grafana:/var/lib/grafana
     depends_on:
@@ -16,6 +21,10 @@ services:
         condition: service_started
       loki:
         condition: service_started
+
+secrets:
+  grafana-admin-password:
+    file: ../.state/gateway/grafana-admin-password
 
 volumes:
   gateway-grafana:
