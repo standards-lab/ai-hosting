@@ -65,7 +65,7 @@ case ${3:-} in
   "${HOSTING_TEST_OFFLINE:-}") exit 1 ;;
   gb10-1) echo 192.0.2.11 ;;
   gb10-2) echo 192.0.2.10 ;;
-  framework) echo 192.0.2.12 ;;
+  framework-1) echo 192.0.2.12 ;;
   framework-2) echo 192.0.2.13 ;;
   *) exit 1 ;;
 esac
@@ -163,14 +163,14 @@ test_render_puts_the_config_override_and_env_file_in_place() {
   assert_contains docker "$(docker_calls)" " --validate-only"
   assert_equal hosts "$(hosting_yq -o json '.services.torii.extra_hosts' \
     "$state/compose.override.yml" | jq -r 'to_entries[] | "\(.key) \(.value)"')" \
-    "framework 192.0.2.12
+    "framework-1 192.0.2.12
 framework-2 192.0.2.13
 gb10-1 192.0.2.11
 gb10-2 192.0.2.10"
   assert_equal env "$(<"$state/compose.env")" "GATEWAY_ADDRESS=192.0.2.10"
   assert_equal "state mode" "$(stat -c %a "$state")" 700
   assert_equal "lookups" "$(calls | grep '^tailscale')" "tailscale ip -4
-tailscale ip -4 framework
+tailscale ip -4 framework-1
 tailscale ip -4 framework-2
 tailscale ip -4 gb10-1"
 }
@@ -200,11 +200,11 @@ compose.override.yml"
 
 test_render_leaves_everything_in_place_when_a_row_host_has_no_address() {
   ready_host
-  export HOSTING_TEST_OFFLINE=framework
+  export HOSTING_TEST_OFFLINE=framework-1
   run_hosting gateway render
   assert_equal status "$status" 1
-  assert_equal stderr "$err" "hosting: tailscale ip -4 framework gives no tailnet IPv4 address\
- for framework, a row host the gateway's config names; is it on the tailnet?"
+  assert_equal stderr "$err" "hosting: tailscale ip -4 framework-1 gives no tailnet IPv4 address\
+ for framework-1, a row host the gateway's config names; is it on the tailnet?"
   assert_equal config "$([[ -e $clone/compose/torii/config.yaml ]] && echo present)" ""
   assert_equal override "$(find "$state" -type f 2>/dev/null)" ""
   assert_equal copies "$(find "$clone/compose/torii" -name 'config.yaml.*')" ""

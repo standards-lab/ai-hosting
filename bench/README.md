@@ -30,7 +30,7 @@ them on the command line.
 | Scenario | Load | For |
 | --- | --- | --- |
 | [`embedding-sweep.yaml`](embedding-sweep.yaml) | 1, 4, 16, 32, 64 and 128 concurrent streams, 30 s a level, six levels in one run | The embedding row's knee and plateau, and the cap |
-| [`embedding-rate.yaml`](embedding-rate.yaml) | A constant rate, given per run, for 240 s | The embedding row at one rate; [e5-pair](../docs/findings/embedding.md#e5-pair) ran it beside audio, when the two shared `framework` |
+| [`embedding-rate.yaml`](embedding-rate.yaml) | A constant rate, given per run, for 240 s | The embedding row at one rate; [e5-pair](../docs/findings/embedding.md#e5-pair) ran it beside audio, when the two shared `framework-1` |
 | [`embedding-target.yaml`](embedding-target.yaml) | A constant rate, given per level, at most 16 requests in flight, for 240 s | The embedding row at its load target, 78 requests a second at 16 in flight, alone and in the standing layout cell |
 | [`embedding-rate-sweep.yaml`](embedding-rate-sweep.yaml) | GuideLLM's sweep: synchronous, throughput, then 14 constant rates between them, 90 s a level, sixteen levels in one run | The highest rate the embedding row keeps |
 | [`audio.yaml`](audio.yaml) | 4 concurrent streams for 240 s | The audio row at 4 streams |
@@ -238,28 +238,28 @@ GUIDELLM__SPEC__BACKEND__TARGET=http://framework-2:<port> \
   --output kind=json,path=.state/bench/<cell>.json
 ```
 
-The audio row alone at 8 streams on `framework`:
+The audio row alone at 8 streams on `framework-1`:
 
 ```sh
-GUIDELLM__SPEC__BACKEND__TARGET=http://framework:<port> \
+GUIDELLM__SPEC__BACKEND__TARGET=http://framework-1:<port> \
   MISE_ENV=bench mise exec -- guidellm run -c bench/audio-8.yaml \
   --backend kind=openai_http,model=audio \
   --tokenizer kind=huggingface_auto,model=google/gemma-4-E4B-it \
   --output kind=json,path=.state/bench/<cell>.json
 ```
 
-The audio capacity scenarios on `framework`, after writing their files once, from the bench
+The audio capacity scenarios on `framework-1`, after writing their files once, from the bench
 environment (it downloads the LibriSpeech dummy set on its first run, then reads it from the
 Hugging Face cache):
 
 ```sh
 MISE_ENV=bench mise exec -- bench/audio-clips.sh scenarios
-GUIDELLM__SPEC__BACKEND__TARGET=http://framework:8002 \
+GUIDELLM__SPEC__BACKEND__TARGET=http://framework-1:8002 \
   MISE_ENV=bench mise exec -- guidellm run -c bench/audio-capacity.yaml \
   --backend kind=openai_http,model=audio \
   --tokenizer kind=huggingface_auto,model=google/gemma-4-E4B-it \
   --output kind=json,path=.state/bench/<cell>.json
-GUIDELLM__SPEC__BACKEND__TARGET=http://framework:8002 \
+GUIDELLM__SPEC__BACKEND__TARGET=http://framework-1:8002 \
   MISE_ENV=bench mise exec -- guidellm run -c bench/audio-capacity-30s.yaml \
   --backend kind=openai_http,model=audio \
   --tokenizer kind=huggingface_auto,model=google/gemma-4-E4B-it \
@@ -273,7 +273,7 @@ rows and 150, 200, 250, 300, 400 and 500 of the window rows. The short clips, wr
 level:
 
 ```sh
-MISE_ENV=bench mise exec -- bench/cell.sh --host framework --alias audio \
+MISE_ENV=bench mise exec -- bench/cell.sh --host framework-1 --alias audio \
   --scenario bench/audio-capacity.yaml --cell <cell> \
   4:400 8:600 12:800 16:1000 24:1200 32:1400
 ```
@@ -330,7 +330,7 @@ The audio row on docinfer's windows, each level on its own slice of the 2,000 ro
 LibriSpeech windows' slices are sized:
 
 ```sh
-MISE_ENV=bench mise exec -- bench/cell.sh --host framework --alias audio \
+MISE_ENV=bench mise exec -- bench/cell.sh --host framework-1 --alias audio \
   --scenario bench/audio-real-30s.yaml --cell <cell> 8:200 16:300 24:400 32:500 48:600
 ```
 
@@ -376,7 +376,7 @@ fnox exec -- env MISE_ENV=bench mise exec -- bench/cell.sh --host gb10-1 --alias
   --scenario bench/agent-overflow.yaml --cell <cell> --gateway gb10-2 --row-down 4
 fnox exec -- env MISE_ENV=bench mise exec -- bench/cell.sh --host gb10-2 --alias vision \
   --scenario bench/vision-overflow.yaml --cell <cell> --gateway gb10-2 --row-down 32:300
-fnox exec -- env MISE_ENV=bench mise exec -- bench/cell.sh --host framework --alias audio \
+fnox exec -- env MISE_ENV=bench mise exec -- bench/cell.sh --host framework-1 --alias audio \
   --scenario bench/audio-overflow.yaml --cell <cell> --gateway gb10-2 --row-down 48:300
 ```
 
@@ -493,8 +493,8 @@ runner's status. Its tests are [`tests/short.test.sh`](../tests/short.test.sh).
 
 A level runs over a direct path ([running a cell](#running-a-cell)). Off the hosts' LAN, where the
 laptop reaches them through a relay, `--client <host>` runs the level from another host instead,
-one that doesn't serve the row: `framework-2` for gb10-1's, gb10-2's, and framework's rows, and
-`framework` for framework-2's:
+one that doesn't serve the row: `framework-2` for gb10-1's, gb10-2's, and framework-1's rows, and
+`framework-1` for framework-2's:
 
 ```sh
 MISE_ENV=bench mise exec -- bench/short.sh --host gb10-1 --alias agent --cell <cell> \

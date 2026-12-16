@@ -97,7 +97,7 @@ which each row serves as its only model name. Nothing fails over between hosts
 Azure deployment, and `frontier`'s has its deployment and the agent row.
 
 The map from alias to host has one home, the template's `hostOverride` on each row provider
-(`gb10-1`, `gb10-2`, `framework`, `framework-2`); the render appends each row's port from the class
+(`gb10-1`, `gb10-2`, `framework-1`, `framework-2`); the render appends each row's port from the class
 profiles, which name no host. A plain host backend names its alias instead of a host (`host:
 embedding`), and the render gives it that alias's rendered row host and port; so does the row
 behind `frontier` (`hostOverride: agent`).

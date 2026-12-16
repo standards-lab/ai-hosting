@@ -150,7 +150,7 @@ test_vision_runs_its_rows_at_32_streams_for_570_seconds() {
 test_audio_runs_its_rows_at_48_streams_for_five_minutes() {
   local result='.config.strategy.streams = 48'
   write_rows windows-30.jsonl 900
-  short --host framework --alias audio --cell a
+  short --host framework-1 --alias audio --cell a
   assert_equal status "$status" 0
   assert_contains calls "$(guidellm_calls)" "--profile kind=concurrent,streams=48 --data kind=json_file,path=$tmp/out/a-48.jsonl"
   assert_contains calls "$(guidellm_calls)" "--constraint kind=max_duration,seconds=300 --backend"

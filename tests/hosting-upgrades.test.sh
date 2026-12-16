@@ -50,7 +50,7 @@ test_probe_refuses_no_host_and_lists_the_descriptors() {
   probe
   assert_equal status "$status" 2
   assert_contains stderr "$err" "usage: probe.sh <host>"
-  assert_contains stderr "$err" "framework-2 framework gb10-1 gb10-2"
+  assert_contains stderr "$err" "framework-1 framework-2 gb10-1 gb10-2"
   assert_equal "ssh calls" "$(calls)" ""
 }
 
@@ -283,7 +283,7 @@ test_setup_given_a_host_counts_only_its_probe_and_ping_rules() {
   assert_contains stdout "$out" "Measure's own rules: 0 of 2 present."
   assert_contains stdout "$out" '"Bash(.claude/skills/hosting-upgrades/scripts/probe.sh gb10-2)"'
   assert_contains stdout "$out" '"Bash(tailscale ping -c 1 spark-2)"'
-  [[ $out != *gb10-1* && $out != *framework* ]] || fail "setup names another host's rule: $out"
+  [[ $out != *gb10-1* && $out != *framework-1* ]] || fail "setup names another host's rule: $out"
 }
 
 test_setup_refuses_a_host_with_no_descriptor_before_reading_the_settings() {
@@ -292,7 +292,7 @@ test_setup_refuses_a_host_with_no_descriptor_before_reading_the_settings() {
   for host in gb10-3 template -oProxyCommand=true; do
     run "$clone/$skill/scripts/setup.sh" survey "$host"
     assert_equal "$host status" "$status" 2
-    assert_contains "$host stderr" "$err" "the hosts with a descriptor are: framework-2 framework gb10-1 gb10-2"
+    assert_contains "$host stderr" "$err" "the hosts with a descriptor are: framework-1 framework-2 gb10-1 gb10-2"
     [[ $err != *jq* && $err != *parse* ]] || fail "setup read the settings for $host: $err"
     assert_equal "$host stdout" "$out" ""
   done
@@ -302,7 +302,7 @@ test_setup_skips_the_template_and_names_hosts_by_short_name() {
   copy_skill
   rename_short_name gb10-2 spark-2
   run "$clone/$skill/scripts/setup.sh" measure
-  assert_contains stdout "$out" '"Bash(tailscale ping -c 1 framework)"'
+  assert_contains stdout "$out" '"Bash(tailscale ping -c 1 framework-1)"'
   assert_contains stdout "$out" '"Bash(tailscale ping -c 1 spark-2)"'
   [[ $out != *"tailscale ping -c 1 gb10-2"* ]] || fail "setup pings a descriptor by file name: $out"
   [[ $out != *template* ]] || fail "setup names the template as a host: $out"

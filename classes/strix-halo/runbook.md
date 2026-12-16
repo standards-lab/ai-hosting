@@ -1,7 +1,7 @@
 # The strix-halo runbook
 
 How a Strix Halo host, Omarchy on an AMD Strix Halo whose GPU is gfx1151, comes to serve its rows:
-the suite's install, the root steps, and each row's commands. The Framework, `framework`, serves
+the suite's install, the root steps, and each row's commands. The Framework, `framework-1`, serves
 `audio` alone, and framework-2 serves `embedding` alone. Each keeps its model store on its second
 NVMe ([The model store](#the-model-store)), and each unlocks remotely
 ([Remote unlock](#remote-unlock)). Each row's settings live in the class's
@@ -247,7 +247,7 @@ since current dropbear dropped dss. The parameter is in the boot entries once th
 sudo grep -c 'ip=::::<host>:eth0:dhcp' /boot/limine.conf
 ```
 
-A host may carry a stale stock `linux` kernel beside `linux-omarchy`, as `framework` did, and every
+A host may carry a stale stock `linux` kernel beside `linux-omarchy`, as `framework-1` did, and every
 `limine-mkinitcpio` then builds and patches both; once `omarchy kernel` confirms `linux-omarchy`
 boots, remove it with `omarchy pkg drop linux`.
 
