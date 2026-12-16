@@ -1,4 +1,4 @@
-# framework
+# framework-1
 
 This is the descriptor of the first Framework desktop, a Strix Halo host, which a survey and a
 measure read to reach the host and judge what they find there
@@ -7,7 +7,7 @@ survey takes.
 
 ## SSH short name
 
-`framework`
+`framework-1`
 
 ## Alias
 

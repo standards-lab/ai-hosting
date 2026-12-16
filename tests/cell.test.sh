@@ -110,7 +110,7 @@ test_a_vision_level_draws_its_image_from_a_seed_of_its_streams() {
 test_each_level_of_a_json_scenario_takes_the_next_rows() {
   serve_metrics "$clean_metrics"
   write_rows_scenario 6
-  run_cell --host framework --alias audio --scenario "$tmp/rows.yaml" --cell a --output "$tmp/out" \
+  run_cell --host framework-1 --alias audio --scenario "$tmp/rows.yaml" --cell a --output "$tmp/out" \
     2:2 4:3
   assert_equal status "$status" 0
   assert_contains calls "$(guidellm_calls | sed -n 1p)" "--data kind=json_file,path=$tmp/out/a-2.jsonl --seed"
@@ -298,7 +298,7 @@ test_rows_must_match_whether_the_scenario_reads_a_json_file() {
   assert_equal status "$status" 2
   assert_contains stderr "$err" "cell: level 8:100 gives rows; scenario $repo/bench/agent-capacity.yaml reads no JSON file"
   write_rows_scenario 6
-  run_cell --host framework --alias audio --scenario "$tmp/rows.yaml" --cell a 2:2 4
+  run_cell --host framework-1 --alias audio --scenario "$tmp/rows.yaml" --cell a 2:2 4
   assert_equal status "$status" 2
   assert_contains stderr "$err" "cell: level 4 gives no rows; scenario $tmp/rows.yaml reads a JSON file"
   assert_equal calls "$(calls)" ""
@@ -306,14 +306,14 @@ test_rows_must_match_whether_the_scenario_reads_a_json_file() {
 
 test_levels_taking_more_rows_than_the_file_holds_are_refused() {
   write_rows_scenario 6
-  run_cell --host framework --alias audio --scenario "$tmp/rows.yaml" --cell a 2:4 4:3
+  run_cell --host framework-1 --alias audio --scenario "$tmp/rows.yaml" --cell a 2:4 4:3
   assert_equal status "$status" 2
   assert_contains stderr "$err" "cell: the levels take 7 rows, and $tmp/rows.jsonl holds 6"
   assert_equal calls "$(calls)" ""
 }
 
 test_a_scenario_whose_levels_cannot_take_distinct_inputs_is_refused() {
-  run_cell --host framework --alias audio --scenario "$repo/bench/audio.yaml" --cell a 4
+  run_cell --host framework-1 --alias audio --scenario "$repo/bench/audio.yaml" --cell a 4
   assert_equal status "$status" 2
   assert_contains stderr "$err" "reads huggingface"
   run_cell --host framework-2 --alias embedding --scenario "$repo/bench/embedding-rate-sweep.yaml" \
@@ -449,7 +449,7 @@ test_client_copies_each_levels_rows_and_the_files_they_name() {
   serve_metrics "$clean_metrics"
   media_rows 5
   stub_client
-  run_cell --host framework --alias audio --scenario "$tmp/rows.yaml" --cell a --output "$tmp/out" \
+  run_cell --host framework-1 --alias audio --scenario "$tmp/rows.yaml" --cell a --output "$tmp/out" \
     --client framework-2 2:2 4:3
   assert_equal status "$status" 0
   assert_equal copied "$(cat "$tmp/copied")" "${tmp#/}/media/a1.wav
@@ -547,7 +547,7 @@ test_client_refuses_rows_naming_a_missing_file() {
   serve_metrics "$clean_metrics"
   media_rows 4 3
   stub_client
-  run_cell --host framework --alias audio --scenario "$tmp/rows.yaml" --cell a --output "$tmp/out" \
+  run_cell --host framework-1 --alias audio --scenario "$tmp/rows.yaml" --cell a --output "$tmp/out" \
     --client framework-2 2:3
   assert_client_refused "cell: the levels' rows name $tmp/media/a3.wav, which is not a file"
   assert_equal calls "$(calls)" ""

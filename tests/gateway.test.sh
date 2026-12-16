@@ -74,7 +74,7 @@ test_each_alias_routes_to_its_host_at_its_profile_port() {
   assert_equal vision "$(route vision '.backends[0].ai.groups[0].providers[0].hostOverride')" \
     gb10-2:9101
   assert_equal audio "$(route audio '.backends[0].ai.groups[0].providers[0].hostOverride')" \
-    framework:9102
+    framework-1:9102
   assert_equal embedding "$(route embedding '.backends[0].ai.groups[0].providers[0].hostOverride')" \
     framework-2:9103
 }

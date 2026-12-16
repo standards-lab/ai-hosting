@@ -235,7 +235,7 @@ routes:
       groups:
       - providers:
         - name: audio-row
-          hostOverride: framework
+          hostOverride: framework-1
           provider:
             custom:
               formats: *row-formats
