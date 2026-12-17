@@ -24,7 +24,6 @@ probe() {
 probe_host() {
   write_stub docker "${docker_body:-exit 1}"
   write_stub apt
-  write_stub checkupdates 'exit 2'
   write_stub fwupdmgr
   write_stub systemctl
   write_stub mise 'shift 2; exec "$@"'
@@ -213,8 +212,10 @@ test_probe_host_reads_strix_halo_rocm_gfx_target_and_gtt_and_skips_what_it_lacks
     >"$sysroot/sys/class/kfd/kfd/topology/nodes/0/properties"
   printf '%s\n' "simd_count 80" "gfx_target_version 110501" \
     >"$sysroot/sys/class/kfd/kfd/topology/nodes/1/properties"
-  write_stub pacman 'case "$*" in
-    "-Q linux-firmware-amdgpu") echo "linux-firmware-amdgpu 20260916-1" ;;
+  write_stub dpkg-query 'case "$*" in
+    *" linux-firmware") printf "installed 20260319-0ubuntu1" ;;
+    *" hip-runtime-amd") printf "config-files 7.1.0" ;;
+    *" amdgpu-top") printf "installed 0.11.5-1" ;;
     *) exit 1 ;;
   esac'
   probe_host
@@ -223,7 +224,8 @@ the row runs its image's ROCm SDK; the host's ROCm is read below
 skipped: host's rocm: no /opt/rocm/.info/version
 skipped: host's package: rocm-core not installed
 skipped: host's package: hip-runtime-amd not installed
-host's package: linux-firmware-amdgpu 20260916-1"
+host's package: linux-firmware 20260319-0ubuntu1
+host's package: amdgpu-top 0.11.5-1"
   assert_contains stdout "$out" "memory: amdgpu GTT total 112.00 GiB (/sys/class/drm/card1/device)
 memory: amdgpu VRAM total 0.50 GiB (/sys/class/drm/card1/device)"
   [[ $out != *card1-DP-1* ]] || fail "a connector is read as a card: $out"
@@ -253,7 +255,7 @@ test_setup_marks_rules_present_by_exact_prefix_glob_and_bare_tool() {
     "Bash(.claude/skills/hosting-upgrades/scripts/probe.sh gb10-1)"
   setup survey
   assert_equal status "$status" 0
-  assert_contains stdout "$out" "Survey's rules: 6 of 25 present."
+  assert_contains stdout "$out" "Survey's rules: 6 of 24 present."
   assert_contains stdout "$out" '  present  "Bash(mise run currency)"  granted in .claude/settings.json: "Bash(mise run:*)"'
   assert_contains stdout "$out" '  present  "Edit(.agent/state/upgrades/**)"  granted in .claude/settings.json: "Edit(.agent/state/**)"'
   assert_contains stdout "$out" '  present  "WebFetch"  granted in .claude/settings.local.json: "WebFetch"'
@@ -279,7 +281,7 @@ test_setup_given_a_host_counts_only_its_probe_and_ping_rules() {
   rename_short_name gb10-2 spark-2
   run "$clone/$skill/scripts/setup.sh" measure gb10-2
   assert_equal status "$status" 0
-  assert_contains stdout "$out" "Survey's rules, which measure needs too: 0 of 22 present."
+  assert_contains stdout "$out" "Survey's rules, which measure needs too: 0 of 21 present."
   assert_contains stdout "$out" "Measure's own rules: 0 of 2 present."
   assert_contains stdout "$out" '"Bash(.claude/skills/hosting-upgrades/scripts/probe.sh gb10-2)"'
   assert_contains stdout "$out" '"Bash(tailscale ping -c 1 spark-2)"'
@@ -318,7 +320,7 @@ test_setup_names_the_probe_by_descriptor_file_name() {
 
 test_setup_measure_prints_survey_rules_then_its_own() {
   setup measure
-  assert_contains stdout "$out" "Survey's rules, which measure needs too: 0 of 25 present."
+  assert_contains stdout "$out" "Survey's rules, which measure needs too: 0 of 24 present."
   assert_contains stdout "$out" "Measure's own rules: 0 of 5 present."
 }
 

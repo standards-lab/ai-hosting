@@ -4,10 +4,9 @@
 # supports or the host's ROCm and the GPU's gfx target, the memory a row's fraction applies to, the
 # ai-hosting clone, the rows through the suite's read-only verbs, each row container's running image
 # and arguments beside the command its profile renders and its start's WARNING and ERROR lines,
-# pending package and firmware updates, apt's with each package's source package, failed units, and
+# pending package and firmware updates, each package with its source package, failed units, and
 # docker's disk with the images no container uses, compared by image ID. It never calls sudo, never
-# installs a tool, and changes no system state: apt reads its cached lists, and Arch's checkupdates
-# syncs into a temporary database of its own, leaving pacman's untouched. A read that finds nothing
+# installs a tool, and changes no system state: apt reads its cached lists. A read that finds nothing
 # prints "skipped:", and the last section lists every skip. Files are read under HOSTING_SYSROOT,
 # empty on a host.
 # See .claude/skills/hosting-upgrades/survey.md
@@ -42,7 +41,6 @@ print_system() {
   if [[ -r /etc/dgx-release ]]; then
     grep -v -e '^DGX_SERIAL_NUMBER=' -e '^$' /etc/dgx-release
   fi
-  have omarchy-version && printf 'omarchy: %s\n' "$(omarchy-version 2>&1)"
   printf 'kernel: %s, booted %s\n' "$(uname -r)" "$(uptime -s 2>/dev/null || echo unknown)"
   if [[ -e /var/run/reboot-required ]]; then
     echo "reboot: pending (/var/run/reboot-required)"
@@ -123,16 +121,17 @@ print_gpu() {
     else
       skip "host's rocm: no /opt/rocm/.info/version"
     fi
-    if have pacman; then
-      for package in rocm-core hip-runtime-amd linux-firmware-amdgpu; do
-        if version=$(pacman -Q "$package" 2>/dev/null); then
-          printf "host's package: %s\n" "$version"
+    if have dpkg-query; then
+      for package in rocm-core hip-runtime-amd linux-firmware amdgpu-top; do
+        if version=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package" 2>/dev/null) &&
+          [[ $version == "installed "* ]]; then
+          printf "host's package: %s %s\n" "$package" "${version#installed }"
         else
           skip "host's package: $package not installed"
         fi
       done
     else
-      skip "host's packages: no pacman"
+      skip "host's packages: no dpkg-query"
     fi
     print_memory amdgpu
   elif have nvidia-smi; then
@@ -206,7 +205,7 @@ print_rows() {
 
 print_updates() {
   section updates
-  local lines=() line package source out rc synced='checkupdates, synced into a temporary database'
+  local lines=() line package source
   local -A sources=()
   if have apt; then
     printf 'apt lists: refreshed %s; the probe never refreshes them\n' \
@@ -223,20 +222,8 @@ print_updates() {
     for line in "${lines[@]}"; do
       printf 'update: %s; source package %s\n' "$line" "${sources[${line%%/*}]:-unknown}"
     done
-  elif have checkupdates; then
-    out=$(timeout 90 checkupdates 2>&1)
-    rc=$?
-    case $rc in
-      0)
-        mapfile -t lines <<<"$out"
-        printf 'pending: %d packages (%s)\n' "${#lines[@]}" "$synced"
-        printf 'update: %s\n' "${lines[@]}"
-        ;;
-      2) echo "pending: 0 packages ($synced)" ;;
-      *) skip "updates: checkupdates failed (exit $rc): $(head -n 1 <<<"$out")" ;;
-    esac
   else
-    skip "updates: no apt or checkupdates"
+    skip "updates: no apt"
   fi
 }
 

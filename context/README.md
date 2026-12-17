@@ -32,8 +32,8 @@ of its own: it is `gpt-5.2` on the overflow's Foundry account first, with the ag
 Each host serves one row, by [the placement rule](../docs/policy.md#placement); the gateway's config
 maps each row's alias to its host ([routes](../docs/gateway.md#routes)), and each row's port is in
 its class's profile. Each Strix Halo host keeps its model store on its second NVMe ([strix-halo
-runbook](../classes/strix-halo/runbook.md#the-model-store)), and both unlock remotely ([strix-halo
-runbook](../classes/strix-halo/runbook.md#remote-unlock)).
+runbook](../classes/strix-halo/runbook.md#the-model-store)). Every host runs Ubuntu, the GB10s as DGX
+OS, and reboots unattended.
 
 Its goals live in the coordinator's roadmap (`standards-lab/roadmap/index.toml`, v1.ai.hosting).
 It is built from experiment.hosting's spikes. Each capability's note cites the spike files it

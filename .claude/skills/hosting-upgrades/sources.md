@@ -6,12 +6,12 @@ fresh in the run that cites it, and cited with its URL or command and its read t
 ## Reading a source
 
 - **`curl -s <url> | jq`** reads JSON and raw files: the Hugging Face API, raw files from
-  `raw.githubusercontent.com`, Docker Hub's tags API, the distributions' package records, and a feed
+  `raw.githubusercontent.com`, Docker Hub's tags API, Ubuntu's package records, and a feed
   or file CAISSI's or UK AISI's site serves. It takes fields by name and figures verbatim, where a
   summary would paraphrase them. The URL follows `-s` unquoted, and a query goes after it as
   `-G --data-urlencode <name>=<value>` arguments, so
   [the setup rules](setup.md#the-permission-check) match the command.
-- **WebFetch** reads pages: model cards, the publishers' documents, and the distributions' notes.
+- **WebFetch** reads pages: model cards, the publishers' documents, and Ubuntu's notes.
   Ask it for figures verbatim.
 - **WebSearch** finds what the list below doesn't hold; a found page is then read with WebFetch.
 - **`gh`** reads GitHub: `gh release list` and `gh release view` for release notes,
@@ -85,5 +85,4 @@ security status, a group to a line, rather than one by one.
 
 | Distribution | Read | Notes |
 |---|---|---|
-| Ubuntu (the gb10 hosts' DGX OS) | `https://changelogs.ubuntu.com/changelogs/pool/<component>/<prefix>/<source>/<source>_<version>/changelog`; `curl -s https://ubuntu.com/security/notices.json -G --data-urlencode details=<source> --data-urlencode limit=5 \| jq '.notices[] \| {id, title, published}'` | A package's changelog, and the security notices (USNs) that name it, both by the source package the probe prints beside each update, never the binary package's name. `apt list --upgradable` gives the repository, `-security` among them. |
-| Arch (the strix-halo hosts' Omarchy) | `curl -s https://archlinux.org/packages/search/json/ -G --data-urlencode name=<package> \| jq '.results[] \| {repo, pkgver, pkgrel, last_update}'`; `https://archlinux.org/packages/<repo>/<arch>/<package>/` | A package's version and repository, and its page's upstream link and changes. |
+| Ubuntu (the gb10 hosts' DGX OS, and the strix-halo hosts' Ubuntu Server) | `https://changelogs.ubuntu.com/changelogs/pool/<component>/<prefix>/<source>/<source>_<version>/changelog`; `curl -s https://ubuntu.com/security/notices.json -G --data-urlencode details=<source> --data-urlencode limit=5 \| jq '.notices[] \| {id, title, published}'` | A package's changelog, and the security notices (USNs) that name it, both by the source package the probe prints beside each update, never the binary package's name. `apt list --upgradable` gives the repository, `-security` among them. |

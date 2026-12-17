@@ -21,9 +21,13 @@ The `audio` row's `[rows.load]` table in the
 
 ## Run noise
 
-The audio row's 48 streams of docinfer's windows, on vLLM v0.34.0 and kernel 7.2.15-4-omarchy,
-each run from a restarted row, on the second-half rate the row's peak is read on
-([audio-real-30s](../findings/audio.md#audio-real-30s),
+Not measured on the host's system, Ubuntu Server 26.04 on its OEM kernel, 7.3. There the row's short
+level ran within 1% of its last reading on Omarchy
+([audio-ubuntu](../findings/audio.md#audio-ubuntu)).
+
+On the host's earlier system, Omarchy, the audio row's 48 streams of docinfer's windows, on vLLM
+v0.34.0 and kernel 7.2.15-4-omarchy, each run from a restarted row, on the second-half rate the
+row's peak is read on ([audio-real-30s](../findings/audio.md#audio-real-30s),
 [audio-noise](../findings/audio.md#audio-noise)):
 
 - **Within-session**: 4.4%, 2.133 and 2.044 requests a second; the repeats at 24 and 32 streams
