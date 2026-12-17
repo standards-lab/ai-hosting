@@ -3,10 +3,11 @@
 ai-hosting specifies how the organization's local model hosts serve models: the settings the two
 Framework desktops and the two GB10 workstations use, stated generally enough that another host of
 the same class follows them. Its secrets, the `hosting` suite, and each class's profile and runbook
-are built, and each host serves its rows from its clone. One gateway on gb10-2, Torii, fronts the
-rows and a frontier model on Azure AI Foundry. Each alias has its own base URL, open to the issued
+are built, and each host serves its rows from its clone. One agentgateway, on a Kubernetes cluster
+beside the hosts, fronts the rows and a frontier model on Azure AI Foundry; this repository holds its
+config. Each alias has its own base URL, open to the issued
 keys that list it, and agent, vision, and audio overflow to Azure
-([docs/gateway.md](../docs/gateway.md)). The [key list](../compose/torii/keys.toml) names the
+([docs/gateway.md](../docs/gateway.md)). The [key list](../gateway/keys.toml) names the
 consumers that hold a key; Pi sessions and Claude Code subagents are planned consumers, with keys
 issued by the tasks that build them. ai-hosting is low-level infrastructure outside the five tiers,
 beside the harness repositories, and is the one hosting repository on each workstation.
@@ -24,7 +25,7 @@ tools/infer's, and docinfer's live tiers pass through the gateway under their ow
 ([client-tiers](../docs/findings/gateway.md#client-tiers)).
 
 A row is one vLLM container serving one model under its role's alias (`agent`, `vision`, `audio`,
-`embedding`); a host class is `gb10` or `strix-halo`. Torii's fifth alias, `frontier`, has no row
+`embedding`); a host class is `gb10` or `strix-halo`. The gateway's fifth alias, `frontier`, has no row
 of its own: it is `gpt-5.2` on the overflow's Foundry account first, with the agent row behind it
 ([frontier](../docs/gateway.md#frontier)).
 
@@ -52,13 +53,13 @@ planned capability's note also lists what is open at the plan of the task that b
   memory, read-only ([engines.md](engines.md)).
 - **Model files** (built): the `model` group lists, pulls, and prunes the host's model store
   ([hosting-suite.md](hosting-suite.md)).
-- **The gateway** (built): Torii, the workspace's agentgateway deployment, a compose stack on
-  gb10-2, with a key's aliases, priority, and buckets, the `frontier` alias, overflow, and
-  telemetry; the `gateway` group runs it and the `key` group issues consumers' keys
+- **The gateway** (built): agentgateway's config, with a key's aliases, priority, and buckets, the
+  `frontier` alias, overflow, and telemetry; the `gateway` group renders and validates it, the `key`
+  group issues consumers' keys, and the cluster that runs the gateway deploys it
   ([docs/gateway.md](../docs/gateway.md), [gateway.md](gateway.md)). The embedding route has no
   cloud fallback.
 - **Secrets** (built): the Foundry key and account, ai-hosting's bulk gateway key, and the
-  passwords of Torii's UI and Grafana, age-encrypted in ai-hosting's committed `fnox.toml`, each
+  password of the gateway's UI, age-encrypted in ai-hosting's committed `fnox.toml`, each
   described, and checked by `scripts/lint-secrets.sh` ([secrets.md](secrets.md)).
 - **Runbooks** (built): one per host class, `classes/<class>/runbook.md`: the root steps, the
   suite's install, and each row's commands ([gb10](../classes/gb10/runbook.md),

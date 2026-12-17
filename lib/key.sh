@@ -2,7 +2,7 @@
 # The gateway's consumer keys, issued on the architect's laptop beside the consumers' checkouts:
 # the issue that generates a consumer's key, writes it into the consumer repository's own
 # age-encrypted fnox.toml through fnox, and writes only its SHA-256 hash, class, and aliases into
-# the key list, compose/torii/keys.toml; the revoke that deletes a consumer's entry from the key
+# the key list, gateway/keys.toml; the revoke that deletes a consumer's entry from the key
 # list; and the list of the consumers holding one. The key list is the gateway's one record of
 # issued keys, validated as the render validates it (hosting_gateway_keys in lib/gateway.sh), and
 # no key is printed, put on a command line, or written to disk unencrypted. Sourced by
@@ -97,7 +97,7 @@ hosting_key_hash() {
   printf %s "$1" | sha256sum | cut -d ' ' -f 1
 }
 
-# Writes the key list given, the key list's JSON, to compose/torii/keys.toml in place of
+# Writes the key list given, the key list's JSON, to gateway/keys.toml in place of
 # the old one, keeping the old one's leading comment lines, once a copy validates against the
 # template given (hosting_gateway_keys). Fails, removing the copy and leaving the key list as it
 # was, when the copy is invalid: hosting_key_write <keys> <template>.
@@ -169,7 +169,7 @@ hosting_key_issue() {
   description=$(hosting_key_description "$fnox" "$variable") || return
   if [[ -z $description ]]; then
     description="The ai-hosting model gateway's API key for $consumer, which it presents to"
-    description+=" the gateway on gb10-2 as a bearer token. The gateway's operator issues it with"
+    description+=" the gateway as a bearer token. The gateway's operator issues it with"
     description+=" \`hosting key issue\` in ai-hosting, which gives the gateway only its hash;"
     description+=" issue your own there for a gateway of your own."
     options=(--description "$description")
@@ -193,8 +193,8 @@ hosting_key_issue() {
 }
 
 # Revokes the consumer given's key: validates its name and the key list, refusing a consumer the
-# list doesn't hold, then deletes its entry from the key list, which the gateway drops at the next
-# hosting gateway render on gb10-2. Leaves the consumer's fnox.toml as it is, and commits nothing.
+# list doesn't hold, then deletes its entry from the key list, which the gateway drops once its
+# config is rendered and deployed again. Leaves the consumer's fnox.toml as it is, and commits nothing.
 hosting_key_revoke() {
   local template keys
   hosting_key_consumer "$1" || return

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests for Torii's config render (lib/gateway.sh, lib/gateway.jq): a copy of
-# compose/torii rendered against the fixture class profiles under tests/gateway/classes, a
+# Tests for the gateway's config render (lib/gateway.sh, lib/gateway.jq): a copy of
+# gateway rendered against the fixture class profiles under tests/gateway/classes, a
 # fixture key list, and the overflow switches, with a stub docker in place of the pinned image.
 # shellcheck source=tests/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -11,16 +11,14 @@ fixture_classes=$repo/tests/gateway/classes
 interactive_key=fixture-interactive-key
 bulk_key=fixture-bulk-key
 
-# Points the render at a copy of compose/torii, with an empty key list, and the fixture class
+# Points the render at a copy of gateway, with an empty key list, and the fixture class
 # profiles.
 use_fixtures() {
-  cp -R "$repo/compose/torii" "$tmp/torii"
-  rm -f "$tmp/torii/config.yaml"
-  grep '^#' "$repo/compose/torii/keys.toml" >"$tmp/torii/keys.toml"
-  HOSTING_GATEWAY=$tmp/torii
-  HOSTING_GATEWAY_STATE=$tmp/state
+  cp -R "$repo/gateway" "$tmp/gateway"
+  rm -f "$tmp/gateway/config.yaml"
+  grep '^#' "$repo/gateway/keys.toml" >"$tmp/gateway/keys.toml"
+  HOSTING_GATEWAY=$tmp/gateway
   HOSTING_PROFILES=$fixture_classes
-  HOSTING_ADDRESS=192.0.2.10
 }
 
 # Prints the SHA-256 hash of the key given, as lowercase hex.
@@ -147,9 +145,9 @@ test_a_route_serving_no_one_alias_is_refused() {
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/config.template.yaml: answer: a route's backends serve one alias, one of agent, vision, audio, embedding, frontier
-hosting: compose/torii/config.template.yaml: metrics: a route's backends serve one alias, one of agent, vision, audio, embedding, frontier
-hosting: compose/torii/config.template.yaml: both: a route's backends serve one alias, one of agent, vision, audio, embedding, frontier"
+  assert_equal stderr "$err" "hosting: gateway/config.template.yaml: answer: a route's backends serve one alias, one of agent, vision, audio, embedding, frontier
+hosting: gateway/config.template.yaml: metrics: a route's backends serve one alias, one of agent, vision, audio, embedding, frontier
+hosting: gateway/config.template.yaml: both: a route's backends serve one alias, one of agent, vision, audio, embedding, frontier"
 }
 
 test_a_key_with_no_aliases_an_empty_list_or_an_unknown_alias_is_refused() {
@@ -164,11 +162,11 @@ test_a_key_with_no_aliases_an_empty_list_or_an_unknown_alias_is_refused() {
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/keys.toml: keys[0].aliases: required, a list of one or more of agent, vision, audio, embedding, frontier
-hosting: compose/torii/keys.toml: keys[1].aliases: required, a list of one or more of agent, vision, audio, embedding, frontier
-hosting: compose/torii/keys.toml: keys[2].aliases: required, a list of one or more of agent, vision, audio, embedding, frontier
-hosting: compose/torii/keys.toml: keys[3].aliases[1]: \"speech\" is none of agent, vision, audio, embedding, frontier
-hosting: compose/torii/keys.toml: keys[4].aliases[0]: \"embedding-tokenize\" is none of agent, vision, audio, embedding, frontier"
+  assert_equal stderr "$err" "hosting: gateway/keys.toml: keys[0].aliases: required, a list of one or more of agent, vision, audio, embedding, frontier
+hosting: gateway/keys.toml: keys[1].aliases: required, a list of one or more of agent, vision, audio, embedding, frontier
+hosting: gateway/keys.toml: keys[2].aliases: required, a list of one or more of agent, vision, audio, embedding, frontier
+hosting: gateway/keys.toml: keys[3].aliases[1]: \"speech\" is none of agent, vision, audio, embedding, frontier
+hosting: gateway/keys.toml: keys[4].aliases[0]: \"embedding-tokenize\" is none of agent, vision, audio, embedding, frontier"
 }
 
 test_an_empty_key_list_renders_no_key() {
@@ -246,13 +244,13 @@ EOF
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/keys.toml: note: not a key the schema defines
-hosting: compose/torii/keys.toml: keys[0].consumer: required, lowercase letters, digits, and hyphens
-hosting: compose/torii/keys.toml: keys[0].class: required, one of interactive, bulk
-hosting: compose/torii/keys.toml: keys[0].sha256: required, 64 lowercase hex digits
-hosting: compose/torii/keys.toml: keys[1].key: not a key the schema defines
-hosting: compose/torii/keys.toml: keys: consumer pi is listed more than once
-hosting: compose/torii/keys.toml: keys: a hash is listed more than once"
+  assert_equal stderr "$err" "hosting: gateway/keys.toml: note: not a key the schema defines
+hosting: gateway/keys.toml: keys[0].consumer: required, lowercase letters, digits, and hyphens
+hosting: gateway/keys.toml: keys[0].class: required, one of interactive, bulk
+hosting: gateway/keys.toml: keys[0].sha256: required, 64 lowercase hex digits
+hosting: gateway/keys.toml: keys[1].key: not a key the schema defines
+hosting: gateway/keys.toml: keys: consumer pi is listed more than once
+hosting: gateway/keys.toml: keys: a hash is listed more than once"
 }
 
 test_the_switches_are_validated_with_every_error_at_once() {
@@ -265,9 +263,9 @@ EOF
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/overflow.toml: embedding: no alias with an Azure group behind its row; the switches are agent, vision, audio
-hosting: compose/torii/overflow.toml: agent: true or false
-hosting: compose/torii/overflow.toml: audio: required, true or false"
+  assert_equal stderr "$err" "hosting: gateway/overflow.toml: embedding: no alias with an Azure group behind its row; the switches are agent, vision, audio
+hosting: gateway/overflow.toml: agent: true or false
+hosting: gateway/overflow.toml: audio: required, true or false"
 }
 
 test_a_route_whose_alias_no_profile_has_is_refused() {
@@ -364,7 +362,7 @@ test_a_frontier_switch_is_refused() {
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/overflow.toml: frontier: no alias with an Azure group behind its row; the switches are agent, vision, audio"
+  assert_equal stderr "$err" "hosting: gateway/overflow.toml: frontier: no alias with an Azure group behind its row; the switches are agent, vision, audio"
 }
 
 test_an_alias_with_no_row_that_the_template_does_not_declare_azure_is_refused() {
@@ -374,7 +372,7 @@ test_an_alias_with_no_row_that_the_template_does_not_declare_azure_is_refused() 
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/overflow.toml: frontier: required, true or false"
+  assert_equal stderr "$err" "hosting: gateway/overflow.toml: frontier: required, true or false"
   edit_template 'del(.routes[] | select(.name == "frontier") | .backends[0].ai.groups[1])'
   render
   assert_equal "one group status" "$status" 1
@@ -401,8 +399,8 @@ test_an_azure_first_alias_holds_two_groups_of_one_provider_and_names_its_deploym
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/config.template.yaml: frontier: an Azure-first alias has two groups at most, each of one provider
-hosting: compose/torii/config.template.yaml: frontier: an Azure-first alias names its deployment, the provider's model"
+  assert_equal stderr "$err" "hosting: gateway/config.template.yaml: frontier: an Azure-first alias has two groups at most, each of one provider
+hosting: gateway/config.template.yaml: frontier: an Azure-first alias names its deployment, the provider's model"
 }
 
 test_an_azure_first_alias_with_no_row_behind_it_renders() {
@@ -429,8 +427,8 @@ test_a_row_behind_an_azure_first_alias_names_a_row_alias_as_its_host_and_model()
     render
     assert_equal "$host status" "$status" 1
     assert_equal "$host stdout" "$out" ""
-    assert_equal "$host stderr" "$err" "hosting: compose/torii/config.template.yaml: frontier: the row behind an Azure-first alias names its alias as its host, one of agent, vision, audio, embedding"
-    rm -rf "$tmp/torii"
+    assert_equal "$host stderr" "$err" "hosting: gateway/config.template.yaml: frontier: the row behind an Azure-first alias names its alias as its host, one of agent, vision, audio, embedding"
+    rm -rf "$tmp/gateway"
   done
   for model in vision ''; do
     use_fixtures
@@ -438,8 +436,8 @@ test_a_row_behind_an_azure_first_alias_names_a_row_alias_as_its_host_and_model()
       | .backends[0].ai.groups[1].providers[0].provider.custom.model) = \"$model\""
     render
     assert_equal "$model status" "$status" 1
-    assert_equal "$model stderr" "$err" "hosting: compose/torii/config.template.yaml: frontier: the row behind an Azure-first alias names its alias as its model"
-    rm -rf "$tmp/torii"
+    assert_equal "$model stderr" "$err" "hosting: gateway/config.template.yaml: frontier: the row behind an Azure-first alias names its alias as its model"
+    rm -rf "$tmp/gateway"
   done
 }
 
@@ -449,7 +447,7 @@ test_a_host_backend_naming_an_alias_with_no_row_is_refused() {
   render
   assert_equal status "$status" 1
   assert_equal stdout "$out" ""
-  assert_equal stderr "$err" "hosting: compose/torii/config.template.yaml: frontier-tokenize: a host backend names an alias with a row, and frontier has none"
+  assert_equal stderr "$err" "hosting: gateway/config.template.yaml: frontier-tokenize: a host backend names an alias with a row, and frontier has none"
 }
 
 test_an_invalid_class_profile_is_refused() {
@@ -468,15 +466,14 @@ test_a_config_that_validates_is_renamed_into_place_readable_by_the_image_user() 
   use_fixtures
   write_keys
   write_stub docker
-  write_stub tailscale 'echo 192.0.2.20'
   run hosting_gateway_render_in_place
   assert_equal status "$status" 0
   assert_equal config "$(<"$HOSTING_GATEWAY/config.yaml")" "$(hosting_gateway_render)"
   assert_equal mode "$(stat -c %a "$HOSTING_GATEWAY/config.yaml")" 644
   assert_equal copies "$(find "$HOSTING_GATEWAY" -name 'config.yaml.*')" ""
   assert_contains docker "$(calls)" "docker run --rm --network none --volume $HOSTING_GATEWAY:/config:ro"
-  assert_contains docker "$(calls)" ":/run/secrets/azure-foundry-key:ro "
-  assert_contains docker "$(calls)" ":/run/torii-ui/htpasswd:ro --env AZURE_FOUNDRY_ACCOUNT=validate cr.agentgateway.dev/agentgateway:v"
+  assert_contains docker "$(calls)" ":/run/agentgateway-ui/htpasswd:ro "
+  assert_contains docker "$(calls)" ":/run/secrets/azure-foundry-key:ro --env AZURE_FOUNDRY_ACCOUNT=validate cr.agentgateway.dev/agentgateway:v"
   assert_contains docker "$(calls)" " -f /config/config.yaml."
   assert_contains docker "$(calls)" " --validate-only"
 }
