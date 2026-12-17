@@ -22,8 +22,12 @@ The `embedding` row's `[rows.load]` table in the
 
 ## Run noise
 
-The embedding row's 4 streams of [`bench/embedding-sweep.yaml`](../../bench/embedding-sweep.yaml),
-its throughput peak, on vLLM v0.34.0 and kernel 7.2.15-4-omarchy, on requests a second
+Not measured on the host's system, Ubuntu Server 26.04 on its OEM kernel, 7.3. There the row's short
+level held its full 78 requests a second ([e5-ubuntu](../findings/embedding.md#e5-ubuntu)).
+
+On the host's earlier system, Omarchy, the embedding row's 4 streams of
+[`bench/embedding-sweep.yaml`](../../bench/embedding-sweep.yaml), its throughput peak, on vLLM
+v0.34.0 and kernel 7.2.15-4-omarchy, on requests a second
 ([e5-noise](../findings/embedding.md#e5-noise)):
 
 - **Within-session**: 2.66%, 82.833 and 85.033, each run from a restarted row.

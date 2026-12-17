@@ -682,3 +682,23 @@ no round erred, and the row read 0 preemptions.
   every round, against 99.95% alone, each above the 98% the
   [rate sweep](#e5-rate-sweep)'s limit takes; the first round's 77.11 is 1.1% under the row alone,
   within [e5-noise](#e5-noise)'s spread.
+
+## e5-ubuntu
+
+The embedding row's short level after framework-2 was reinstalled from Omarchy to Ubuntu Server 26.04,
+on 2026-12-16, on kernel 7.3.0-1007-oem with the `performance` power profile, the settings
+[audio-ubuntu](audio.md#audio-ubuntu) chose. vLLM v0.35.0, the row's settings, and its model store
+are unchanged. The laptop, on the hosts' LAN, was the client, and the row was freshly restarted:
+
+```sh
+MISE_ENV=bench mise exec -- bench/short.sh --host framework-2 --alias embedding --cell ubuntu-embedding
+```
+
+| Level | Ran (UTC) | ok/err/inc | req/s | Second-half req/s | Latency median s | Latency p90 s | Prompt tok/s | Floor |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 78 requests a second, 300 s | 22:27:47–22:32:47 | 23,347/0/9 | 77.800 | 77.667 | 0.04 | 0.21 | 39,756 | meets |
+
+- **The row holds its target**: 99.7% of 78 a second with no failed request, against 77.587 on
+  Omarchy ([vllm-v0.35.0](gateway.md#vllm-v0350)).
+
+**Tools:** vLLM v0.35.0, GuideLLM 0.9.0 on the laptop.

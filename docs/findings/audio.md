@@ -460,3 +460,32 @@ MISE_ENV=bench mise exec -- bench/short.sh --host framework --alias audio --cell
   read 575/0/48 and 1.917 requests a second.
 
 **Tools:** vLLM v0.35.0, av 19.1.0, GuideLLM 0.9.0 on the laptop.
+
+## audio-ubuntu
+
+The audio row's short level after `framework` was reinstalled as `framework-1`, from Omarchy to
+Ubuntu Server 26.04, on 2026-12-16. vLLM v0.35.0, av 19.1.0, the row's settings, and its model store
+are unchanged; the host rebuilt the image. The level ran four times, to choose the kernel and the
+power profile, each from a restarted row, with the laptop on the hosts' LAN as the client:
+
+```sh
+MISE_ENV=bench mise exec -- bench/short.sh --host framework-1 --alias audio --cell <cell>
+```
+
+| Cell | Kernel | Power profile | Ran (UTC) | ok/err/inc | req/s | Second-half req/s | TTFT med ms | ITL med ms | lat med s | lat p90 s | RTFx median | RTFx min | RTFx ≥ 5 | Floor |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `ubuntu-audio` | 7.0.0-48-generic | none set | 20:13:59–20:18:59 | 522/0/48 | 1.740 | 1.893 | 1,243 | 289.25 | 26.17 | 33.60 | 1.11 | 0.58 | 14/522 | misses |
+| `ubuntu-audio-performance` | 7.0.0-48-generic | `performance` | 21:06:13–21:11:13 | 531/0/48 | 1.770 | 1.907 | 1,241 | 287.27 | 25.95 | 33.24 | 1.12 | 0.59 | 14/531 | misses |
+| `ubuntu-audio-kernel73` | 7.3.0-1007-oem | `performance` | 21:17:41–21:22:41 | 577/0/48 | 1.923 | 2.073 | 1,208 | 266.26 | 23.86 | 30.92 | 1.22 | 0.62 | 15/577 | misses |
+| `ubuntu-audio-kernel73-balanced` | 7.3.0-1007-oem | `balanced` | 21:26:42–21:31:42 | 541/0/48 | 1.803 | 1.947 | 1,403 | 279.84 | 25.55 | 32.05 | 1.14 | 0.62 | 14/541 | misses |
+
+- **The row keeps its speed on the OEM kernel with `performance`**: 1.923 requests a second against
+  1.940 on Omarchy two days before ([audio-av-19.1.0](#audio-av-1910)), 0.9% under, inside the
+  host's 4.4% run noise ([audio-noise](#audio-noise)). No request failed in any of the four.
+- **The kernel is worth 8%**: on `performance`, the standard 7.0 kernel ran 8.0% under 7.3.
+- **The power profile is worth 6%**: on 7.3, `balanced` ran 6.2% under `performance`.
+
+Each setting ran once, so the two gains rest on one level each. The
+[runbook](../../classes/strix-halo/runbook.md#the-kernel-and-the-power-profile) sets both.
+
+**Tools:** vLLM v0.35.0, av 19.1.0, GuideLLM 0.9.0 on the laptop.

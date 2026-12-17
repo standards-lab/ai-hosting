@@ -26,7 +26,7 @@ before it reads a settings file. It writes no settings file; the architect adds 
 | `Bash(bin/hosting profile stale)` | both | the rows measured on a release older than the pin |
 | `Bash(gh release list *)`, `Bash(gh release view *)` | both | vLLM's release notes |
 | `Bash(gh search issues *)`, `Bash(gh search prs *)`, `Bash(gh issue view *)`, `Bash(gh pr view *)` | both | vLLM's tracker |
-| `Bash(curl -s https://<site>/*)` for `huggingface.co`, `hub.docker.com`, `raw.githubusercontent.com`, `changelogs.ubuntu.com`, `ubuntu.com`, `archlinux.org`, `www.nist.gov`, and `www.aisi.gov.uk`; `Bash(jq *)` | both | JSON and raw files: the Hub's API, Docker Hub's tags, vLLM's files at a tag, the distributions' package notes, and CAISSI's and UK AISI's publications ([sources.md](sources.md#reading-a-source)) |
+| `Bash(curl -s https://<site>/*)` for `huggingface.co`, `hub.docker.com`, `raw.githubusercontent.com`, `changelogs.ubuntu.com`, `ubuntu.com`, `www.nist.gov`, and `www.aisi.gov.uk`; `Bash(jq *)` | both | JSON and raw files: the Hub's API, Docker Hub's tags, vLLM's files at a tag, Ubuntu's package notes, and CAISSI's and UK AISI's publications ([sources.md](sources.md#reading-a-source)) |
 | `WebFetch`, `WebSearch` | both | model cards, publishers' documents, and what the list doesn't hold |
 | `Edit(.agent/state/upgrades/**)` | both | the survey report |
 | `Bash(tailscale ping -c 1 <short name>)`, one per descriptor, or the given host's | measure | the direct path a cell needs ([bench/README.md](../../../bench/README.md#running-a-cell)) |
@@ -81,9 +81,7 @@ as it reads.
    - `== updates ==`, `== firmware-updates ==`, `== units ==`, `== docker-disk ==`: pending
      packages and firmware, failed units, and images no container uses, compared by image ID,
      since a compose container reports its image without a tag. Pending packages come from apt's
-     cached lists, which the probe never refreshes, each with its source package, or from Arch's
-     `checkupdates`, which syncs into a temporary database of its own and leaves pacman's
-     untouched.
+     cached lists, which the probe never refreshes, each with its source package.
    - `== skipped ==`: every read that couldn't run or found nothing.
 
    If ssh fails on a connection error, such as `Connection timed out` or `Connection refused`,

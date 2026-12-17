@@ -1,12 +1,12 @@
 # The strix-halo runbook
 
-How a Strix Halo host, Omarchy on an AMD Strix Halo whose GPU is gfx1151, comes to serve its rows:
-the suite's install, the root steps, and each row's commands. The Framework, `framework-1`, serves
-`audio` alone, and framework-2 serves `embedding` alone. Each keeps its model store on its second
-NVMe ([The model store](#the-model-store)), and each unlocks remotely
-([Remote unlock](#remote-unlock)). Each row's settings live in the class's
-[profile](profile.toml), whose keys [the schema](../README.md) defines; this runbook names them and
-restates no value.
+How a Strix Halo host, headless Ubuntu Server 26.04 on an AMD Strix Halo whose GPU is gfx1151, comes
+to serve its rows: the suite's install, the root steps, and each row's commands. The two Framework
+desktops are the class's hosts: `framework-1` serves `audio` alone, and `framework-2` serves
+`embedding` alone. Each keeps its model store on its second NVMe
+([The model store](#the-model-store)), and each reboots unattended ([Reboots](#reboots)). Each row's
+settings live in the class's [profile](profile.toml), whose keys [the schema](../README.md) defines;
+this runbook names them and restates no value.
 
 The architect runs the root steps, the commands with `sudo`. The rest run as the account that
 serves the rows, which the suite runs as; no `hosting` command needs `sudo`.
@@ -45,31 +45,96 @@ mise exec -- hf auth login
 Run them once on each host, in order, from the clone, after
 [Install the suite](#install-the-suite) and before its first `hosting engine install`.
 `hosting engine install` and `update` refuse a host that lacks the nonlocal bind, pointing here.
+The steps that need a reboot share the one that ends [the GTT limit](#the-gtt-limit).
 
-### The AMD tools
+### The BIOS
 
-Two packages from Arch's `extra` repository, installed through Omarchy's package helper, which
-installs only what is missing: `amd-debug-tools` provides `amd-ttm`, which
-[the GTT limit](#the-gtt-limit) runs, and `amdgpu_top` is what `hosting engine memory` reads:
+Set these at the console before the system is installed:
+
+- **The GPU's dedicated frame buffer (UMA): 0.5 GB.** Auto gave the same 512 MiB on both hosts'
+  current firmware, but a firmware update may change what Auto gives. The frame buffer, in bytes,
+  prints `536870912`:
+
+  ```sh
+  cat /sys/class/drm/card*/device/mem_info_vram_total
+  ```
+
+- **Power on after power loss: on**, so the host returns by itself after an outage.
+
+### The system disk
+
+Install Ubuntu Server on the disk that isn't the model store, with no encryption, so a reboot waits
+for nobody. The two NVMe drives may be the same model and size, and the kernel may number them
+differently after a reboot, so tell them apart by serial number:
 
 ```sh
-omarchy pkg add amd-debug-tools amdgpu_top
+lsblk -o NAME,SERIAL,SIZE,TYPE,FSTYPE,MOUNTPOINTS
 ```
+
+### The kernel and the power profile
+
+Ubuntu's OEM kernel, 7.3, and the `performance` power profile, which `power-profiles-daemon` sets
+and keeps across reboots. The audio row ran about 8% slower on Ubuntu 26.04's standard 7.0 kernel,
+and about 6% slower on the `balanced` profile
+([audio-ubuntu](../../docs/findings/audio.md#audio-ubuntu)):
+
+```sh
+sudo apt install -y linux-oem-26.04b power-profiles-daemon
+sudo systemctl enable --now power-profiles-daemon
+sudo powerprofilesctl set performance
+```
+
+The standard kernel stays installed, as a fallback in the boot menu. After the reboot, the first
+command prints a release that starts with `7.3`, and the second prints `performance`:
+
+```sh
+uname -r
+cat /sys/firmware/acpi/platform_profile
+```
+
+### amdgpu_top
+
+`hosting engine memory` reads the GPU's memory through `amdgpu_top`, which Ubuntu doesn't package.
+Install its latest release's package, the one without the GUI:
+
+```sh
+url=$(curl -fsSL https://api.github.com/repos/Umio-Yasuno/amdgpu_top/releases/latest |
+  mise exec -- jq -r '.assets[].browser_download_url | select(test("without_gui.*_amd64[.]deb$"))')
+curl -fL -o /tmp/amdgpu_top.deb "$url"
+sudo apt install -y /tmp/amdgpu_top.deb
+rm /tmp/amdgpu_top.deb
+```
+
+`apt` doesn't update it; run the step again for a newer release.
 
 ### Docker without sudo
 
-Omarchy's sudoless Docker setup adds the account to the `docker` group, so the suite runs Docker
-without `sudo`; the group takes effect after a reboot, so decline its offer to reboot now, since
-[the GTT limit](#the-gtt-limit) ends in one. Omarchy enables only Docker's socket, so enable the
-service too, which starts each row's container at boot:
+Ubuntu's own Docker packages. The account joins the `docker` group, so the suite runs Docker without
+`sudo`; the group takes effect at the next login:
 
 ```sh
-omarchy setup security sudoless docker
-sudo systemctl enable --now docker
+sudo apt install -y docker.io docker-buildx
+sudo usermod -aG docker "$(id -un)"
 ```
 
-The GPU's device files, `/dev/kfd` and `/dev/dri`, are open to every account on this host, so a
-row's container reaches the GPU as the account, with no `--group-add`.
+### The GPU's device files
+
+A row's container runs as the account and takes no `--group-add`, so `/dev/kfd` and the render node
+under `/dev/dri` must be open to every account. Ubuntu opens them to the `render` group alone; a
+udev rule opens them to all:
+
+```sh
+sudo tee /etc/udev/rules.d/70-gpu-compute.rules >/dev/null <<'EOF'
+KERNEL=="kfd", MODE="0666"
+SUBSYSTEM=="drm", KERNEL=="renderD*", MODE="0666"
+EOF
+```
+
+After the reboot, each line starts with `crw-rw-rw-`:
+
+```sh
+ls -l /dev/kfd /dev/dri/renderD*
+```
 
 ### The nonlocal bind
 
@@ -89,17 +154,30 @@ file under `/etc/sysctl.d` needs no second one.
 ### The model store
 
 Every row's container mounts the class's model store, the profile's `store`, as its Hugging Face
-cache. The store is the host's second NVMe, the disk that doesn't hold the LUKS-encrypted root,
-formatted as plain ext4 and mounted at the store. It is not encrypted because it holds only public
-model weights (`architecture/principles/development-secrets.md`, "What is not a secret"). Off the
-root, it is outside the snapshots Omarchy takes before every update, so a model deleted from the
-store frees its space at once.
+cache. The store is the host's second NVMe, the disk that doesn't hold the root, formatted as plain
+ext4 and mounted at the store. It holds only public model weights, so it needs no encryption
+(`architecture/principles/development-secrets.md`, "What is not a secret"). Off the root, it
+survives a reinstall of the system.
 
-Find the second disk: `lsblk` lists each NVMe as a `disk`, and the root's is the one with a `crypt`
-device under it, mounted at `/`. The other is the store's:
+Find the second disk: `lsblk` lists each NVMe as a `disk`, and the root's is the one with the
+partition mounted at `/`. The other is the store's:
 
 ```sh
-lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+lsblk -o NAME,SERIAL,SIZE,TYPE,FSTYPE,UUID,MOUNTPOINTS
+```
+
+**A store kept from before a reinstall is not formatted.** Mount it by its filesystem's UUID, which
+`lsblk` printed, and check that it lists its `models--` directories and that their owner is the
+account's `id -u`:
+
+```sh
+uuid=<the store's UUID>
+store=$(mise exec -- yq -p toml -oy '.store' classes/strix-halo/profile.toml)
+sudo install -d "$store"
+echo "UUID=$uuid $store ext4 defaults,noatime 0 2" | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload
+sudo mount "$store"
+ls -ln "$store"
 ```
 
 A second disk that already holds an ext4 filesystem mounted elsewhere keeps it: skip to
@@ -123,7 +201,7 @@ findmnt "$store"
 
 `findmnt` prints the store with the disk as its source and `noatime` among its options.
 
-The kernel may number the two NVMe drives differently after a reboot: on framework-2 the store's
+The kernel may number the two NVMe drives differently after a reboot: on `framework-2` the store's
 disk came up under the other `nvme` name. So the fstab line names the disk by UUID, and no step
 names a device after the first `lsblk`.
 
@@ -154,141 +232,32 @@ findmnt "$store"
 On a host with no rows yet, the two `docker` commands and the copy have nothing to move; skip
 them.
 
-### The ufw rules
-
-Omarchy runs ufw with ufw-docker, which drops routed traffic to a container's published port: a
-request over the tailnet to a row's port times out though the row answers on the host. Allow the
-routed traffic that arrives over the tailnet to each row's port, the profile's `port`:
-
-```sh
-for port in $(mise exec -- yq -p toml -oy '.rows[].port' classes/strix-halo/profile.toml); do
-  sudo ufw route allow in on tailscale0 proto tcp to any port "$port"
-done
-sudo ufw status verbose
-```
-
-Each port is listed as `<port>/tcp ALLOW FWD Anywhere on tailscale0`, and again with `(v6)`. The
-rules name a port, not a container, so they hold through every update. The loop opens every row's
-port in the profile, so a host that serves one row opens the other's too; with nothing listening
-there, the open port answers nothing. A row whose port changes in the profile needs its new
-port's rule.
-
-### Remote unlock
-
-The root filesystem is LUKS-encrypted, so a reboot waits at the console's passphrase prompt. Remote
-unlock puts an SSH server, dropbear, in the initramfs, which serves the same prompt over the LAN.
-The initramfs has no Tailscale, so a client reaches it through another tailnet host on the same LAN
-that is up, which Tailscale SSH forwards for `ssh -J` ([Reboots](#reboots)). The console prompt
-still works. TPM2 auto-unlock was rejected, since it would unlock a stolen host by itself and
-needs systemd's initramfs hooks, which Omarchy doesn't use; so was Tailscale in the initramfs,
-whose auth key would sit unencrypted on `/boot`.
-
-Three packages provide the initramfs's network, its SSH server, and the hook that asks for the
-passphrase over SSH:
-
-```sh
-omarchy pkg add mkinitcpio-netconf mkinitcpio-dropbear mkinitcpio-utils
-```
-
-Each client that unlocks holds a dedicated ed25519 key, made on the client and never committed:
-
-```sh
-ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519_unlock
-```
-
-The key reaches only the unlock prompt; the passphrase is still required. Install its public key,
-`~/.ssh/id_ed25519_unlock.pub` on the client, as the initramfs's root key, one line per client:
-
-```sh
-echo '<public key>' | sudo install -D -m 600 /dev/stdin /etc/dropbear/root_key
-```
-
-Omarchy's `/etc/mkinitcpio.conf.d/omarchy_hooks.conf` sets the hook list with busybox's `encrypt`
-hook. A drop-in that sorts after it replaces `encrypt` with the network, the SSH server, and
-`encryptssh`, which unlocks at the console or over SSH:
-
-```sh
-sudo tee /etc/mkinitcpio.conf.d/zz-remote-unlock.conf >/dev/null <<'EOF'
-_hooks=()
-for _hook in "${HOOKS[@]}"; do
-  if [[ $_hook == encrypt ]]; then _hooks+=(netconf dropbear encryptssh); else _hooks+=("$_hook"); fi
-done
-HOOKS=("${_hooks[@]}")
-unset _hooks _hook
-EOF
-```
-
-If a later Omarchy release drops the `encrypt` hook, the drop-in changes nothing and only the
-console unlock remains.
-
-The initramfs takes its address by DHCP on the wired NIC, named in a kernel parameter with the
-host's short name in `<host>`:
-
-```sh
-echo 'KERNEL_CMDLINE[default]+=" ip=::::<host>:eth0:dhcp netconf_timeout=30"' |
-  sudo tee /etc/limine-entry-tool.d/remote-unlock.conf
-```
-
-The NIC is `eth0` there, not its booted name, such as `enp191s0`: the initramfs's udev loads no
-`80-net-setup-link.rules`, and a parameter that names the booted name leaves the initramfs without
-a network. `netconf_timeout=30` keeps the console prompt from waiting on DHCP. The host's lease is
-reserved on the router, so its LAN address is stable; no address is committed.
-
-[The GTT limit](#the-gtt-limit)'s rebuild and reboot build the unlock into the boot image.
-`limine-mkinitcpio`, which Omarchy's own scripts use, rebuilds the unified kernel image of every
-installed kernel and the boot entries; `mkinitcpio -P` builds nothing useful, with no active
-preset. It exits 0 even when a kernel fails, so before rebooting, check its output: it holds no
-`mkinitcpio failed for kernel`, and each kernel's build runs the hooks `[netconf]`, `[dropbear]`,
-and `[encryptssh]`. Dropbear generates rsa and ecdsa host keys and prints their fingerprints;
-record the ecdsa fingerprint to check on the first connect. Its error about a dss key is noise,
-since current dropbear dropped dss. The parameter is in the boot entries once this prints `1`:
-
-```sh
-sudo grep -c 'ip=::::<host>:eth0:dhcp' /boot/limine.conf
-```
-
-A host may carry a stale stock `linux` kernel beside `linux-omarchy`, as `framework-1` did, and every
-`limine-mkinitcpio` then builds and patches both; once `omarchy kernel` confirms `linux-omarchy`
-boots, remove it with `omarchy pkg drop linux`.
-
-Make the first reboot after the rebuild with someone at the console, so a failed remote unlock
-costs nothing, and unlock it remotely as [Reboots](#reboots) says.
-
-### The frame buffer
-
-In the BIOS, set the GPU's dedicated frame buffer (UMA) to 0.5 GB. Auto gave the same 512 MiB on
-both hosts' current firmware, but a firmware update may change what Auto gives. The frame buffer,
-in bytes, prints `536870912`:
-
-```sh
-cat /sys/class/drm/card*/device/mem_info_vram_total
-```
-
 ### The GTT limit
 
-The GPU shares the host's RAM: the firmware carves out 512 MiB as its own
-([the frame buffer](#the-frame-buffer)), and the GPU reaches the rest as GTT, system memory it maps
-on demand. The kernel's TTM limit caps the GTT, and defaults to half of RAM. Set it to 112 GiB,
-which leaves about 13 GiB of the 125 GiB for the host; `amd-ttm` writes
-`options ttm pages_limit=29360128` to `/etc/modprobe.d/ttm.conf`. Answer `n` when it offers to
-reboot, since the boot images carry the option only once rebuilt. The rebuild also builds
-[remote unlock](#remote-unlock) into the boot images; check its output as that step says before
-rebooting:
+The GPU shares the host's RAM: the firmware carves out 512 MiB as its own ([the BIOS](#the-bios)),
+and the GPU reaches the rest as GTT, system memory it maps on demand. The kernel's TTM limit caps
+the GTT, and defaults to half of RAM. Set it to 112 GiB, 29,360,128 pages of 4 KiB, which leaves
+about 11 GiB of the 123 GiB for the host. The boot images carry the option only once rebuilt, and
+the reboot applies it with every step above:
 
 ```sh
-sudo amd-ttm --set 112
-sudo limine-mkinitcpio
-omarchy system reboot
+echo 'options ttm pages_limit=29360128' | sudo tee /etc/modprobe.d/ttm.conf
+sudo update-initramfs -u -k all
+sudo reboot
 ```
 
-amdgpu's own `gttsize` option is deprecated and unset: `/etc/modprobe.d/amdgpu.conf` holds none.
-After the reboot, TTM's limit, in 4 KiB pages, prints `29360128`, and the GTT the GPU reports, in
-bytes, prints `120259084288`:
+amdgpu's own `gttsize` option is deprecated and unset. After the reboot, TTM's limit, in 4 KiB
+pages, prints `29360128`, and the GTT the GPU reports, in bytes, prints `120259084288`:
 
 ```sh
 cat /sys/module/ttm/parameters/pages_limit
 cat /sys/class/drm/card*/device/mem_info_gtt_total
 ```
+
+### The firewall
+
+Ubuntu Server ships ufw inactive, and the rows need no rule: each publishes its port on the host's
+tailnet address only.
 
 ## The rows
 
@@ -352,40 +321,7 @@ profile ([host-classes.md](../../context/host-classes.md), "Replacing a model").
 
 ## Reboots
 
-The root filesystem is LUKS-encrypted, so a reboot waits at the disk-unlock prompt; with
-[remote unlock](#remote-unlock), the host reboots remotely too. About a minute after
-`omarchy system reboot`, once it waits at the prompt, unlock it from a client that holds the unlock
-key, jumping through a tailnet host on the same LAN that is up: each Strix Halo host jumps through
-the other.
-
-```sh
-ssh -J <a host that is up> -i ~/.ssh/id_ed25519_unlock root@<LAN address>
-```
-
-The login runs `cryptsetup_shell`, which asks for the passphrase, opens the root, and stops the
-console's Plymouth prompt, so boot continues. Once the root opens, it prints `cryptsetup: no
-process found`, which is expected under Omarchy's Plymouth splash: the console prompt is
-Plymouth's, not a waiting `cryptsetup`'s. The console prompt still works.
-
-Never interrupt the passphrase prompt with Ctrl+C. Interrupted, `cryptsetup` can leave a half-open
-`root` mapping, after which every unlock, remote or at the console, fails with `Device root already
-exists`, and the login offers no shell to close it. The host then waits for someone at its
-console to restart it: Ctrl+Alt+Del, or holding the power button, is safe, since the root was never
-mounted. Mistype the passphrase instead and `cryptsetup` asks again.
-
-A client keeps the
-connection in its own `~/.ssh/config`, never committed, such as:
-
-```sshconfig
-Host <host>-unlock
-  HostName <LAN address>
-  User root
-  ProxyJump <other host>
-  IdentityFile ~/.ssh/id_ed25519_unlock
-  IdentitiesOnly yes
-  RequestTTY yes
-```
-
-Once the host is unlocked, each row's container restarts by itself with `--restart unless-stopped`,
-and the nonlocal bind lets it publish before Tailscale is up; a row is serving again once
+A Strix Halo host reboots unattended, with no monitor or keyboard, and can be rebooted remotely: its
+root isn't encrypted, each row's container restarts by itself with `--restart unless-stopped`, and
+the nonlocal bind lets it publish before Tailscale is up. A row is serving again once
 `hosting engine status` shows it healthy.

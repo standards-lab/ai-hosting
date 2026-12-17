@@ -42,10 +42,11 @@ row's short level through `bench/short.sh`, and the configuration review item 4 
    repository and security status where the notes give them; a pending reboot; each failed unit;
    a row that is unhealthy (`hosting engine status`), stranded, or differs from its rendered
    command; each row's startup warnings; images no container uses; models `hosting model list`
-   shows no row serving. A package with no notes source, such as the DGX repository's `nvidia-*`
-   or Omarchy's own repository, is take when it doesn't touch the row's path, such as a desktop
-   app, and otherwise hold, "no notes source". A root step is printed for the architect, never
-   run.
+   shows no row serving. A package with no notes source, such as the DGX repository's `nvidia-*`,
+   is take when it doesn't touch the row's path, such as a desktop app, and otherwise hold, "no
+   notes source". On strix-halo, `amdgpu_top` is a package apt never updates: compare the probe's
+   version with `gh release list --repo Umio-Yasuno/amdgpu_top --limit 1`. A root step is
+   printed for the architect, never run.
 
    A host clone with no changed files whose commit is behind `origin/main` is take: `git pull` in
    the host's clone, with the rollback `git -C ~/ai-hosting reset --keep <host commit>`. First
