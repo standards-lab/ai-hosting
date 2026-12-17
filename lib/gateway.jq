@@ -1,4 +1,4 @@
-# Torii's config render, a jq module over the config template decoded to JSON (yq -o json
+# The gateway's config render, a jq module over the config template decoded to JSON (yq -o json
 # 'explode(.)'): the validators of the template's routes, the key list, and the overflow switches,
 # and the render that fills the template with the rows, the keys, and the switches. Included by
 # lib/gateway.sh. See docs/gateway.md.
@@ -175,23 +175,3 @@ def render($rows; $keys; $overflow):
   | .routes[].backends[] |= if has("host") then .host = $hosts[.host] else . end
   | (.routes[] | select(azure_first) | .backends[0].ai.groups[1:][].providers[].hostOverride)
     |= $hosts[.];
-
-# The smoke's minimal request for each alias the rendered config routes, in its order, as
-# {alias, path, body}: an embedding of "ping" for the embedding alias, and a chat completion of
-# "ping" for any other, bounded at 1 output token, or 16 for an alias whose first group is Azure.
-# See docs/gateway.md, "Operating the stack on gb10-2".
-def smoke_requests:
-  [.routes[] | select(alias_route) | .name as $alias
-   | if $alias == "embedding" then
-       {alias: $alias, path: "/\($alias)/v1/embeddings", body: {model: $alias, input: "ping"}}
-     else
-       {alias: $alias, path: "/\($alias)/v1/chat/completions",
-        body: {model: $alias, messages: [{role: "user", content: "ping"}],
-               max_tokens: (if azure_first then 16 else 1 end)}}
-     end];
-
-# The consumer and aliases of the rendered config's key whose SHA-256 is the hash given, as
-# {consumer, aliases}, or nothing when it holds no such key.
-def hashed_key($hash):
-  first(.gateways.consumer.apiKey.keys[] | select(.keyHash == "sha256:\($hash)")
-        | {consumer: .metadata.name, aliases: .metadata.aliases});

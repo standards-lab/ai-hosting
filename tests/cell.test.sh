@@ -23,7 +23,7 @@ run_cell() {
 done
 ${guidellm_body:-}"
   write_stub curl "case \"\$*\" in
-  *:3000/*) cat >$(printf %q "$tmp/header"); [[ -e $(printf %q "$tmp/gateway-up") ]] || exit 22 ;;
+  *//gateway.example/*) cat >$(printf %q "$tmp/header"); [[ -e $(printf %q "$tmp/gateway-up") ]] || exit 22 ;;
   *) cat $(printf %q "$tmp/metrics") 2>/dev/null || exit 22 ;;
 esac"
   run "$repo/bench/cell.sh" "$@"
@@ -33,7 +33,7 @@ gateway_key=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 
 gateway_cell() {
   AI_GATEWAY_TOKEN=$gateway_key run_cell --host gb10-2 --alias vision \
-    --scenario "$repo/bench/vision-capacity.yaml" --cell g --output "$tmp/out" --gateway gb10-2 "$@"
+    --scenario "$repo/bench/vision-capacity.yaml" --cell g --output "$tmp/out" --gateway https://gateway.example "$@"
 }
 
 serve_metrics() {
@@ -161,9 +161,9 @@ test_gateway_sends_the_load_through_the_gateway_with_the_key_off_the_command_lin
   gateway_cell 4
   assert_equal status "$status" 0
   assert_contains calls "$(calls)" "curl --silent --fail --max-time 5 http://gb10-2:8001/metrics"
-  assert_contains calls "$(calls)" "curl --silent --fail --max-time 5 --output /dev/null --header @- http://gb10-2:3000/vision/v1/models"
+  assert_contains calls "$(calls)" "curl --silent --fail --max-time 5 --output /dev/null --header @- https://gateway.example/vision/v1/models"
   assert_equal header "$(cat "$tmp/header")" "Authorization: Bearer $gateway_key"
-  assert_contains calls "$(calls)" "target http://gb10-2:3000/vision key $gateway_key"
+  assert_contains calls "$(calls)" "target https://gateway.example/vision key $gateway_key"
   assert_contains calls "$(guidellm_calls)" "--backend kind=openai_http,model=vision,validate_backend=false --tokenizer"
   assert_equal "key on a command line" "$(calls | grep -E '^(curl|guidellm) ' | grep -c "$gateway_key")" 0
 }
@@ -172,7 +172,7 @@ test_gateway_refuses_a_key_the_gateway_does_not_answer() {
   serve_metrics "$clean_metrics"
   gateway_cell 4
   assert_equal status "$status" 2
-  assert_contains stderr "$err" "cell: http://gb10-2:3000/vision/v1/models doesn't answer the key in AI_GATEWAY_TOKEN"
+  assert_contains stderr "$err" "cell: https://gateway.example/vision/v1/models doesn't answer the key in AI_GATEWAY_TOKEN"
   assert_equal "guidellm runs" "$(guidellm_calls)" ""
 }
 
@@ -191,7 +191,7 @@ test_row_down_runs_only_with_the_row_stopped() {
 
 test_gateway_needs_a_key_and_row_down_needs_gateway() {
   AI_GATEWAY_TOKEN='' run_cell --host gb10-2 --alias vision \
-    --scenario "$repo/bench/vision-capacity.yaml" --cell g --gateway gb10-2 4
+    --scenario "$repo/bench/vision-capacity.yaml" --cell g --gateway https://gateway.example 4
   assert_equal status "$status" 2
   assert_contains stderr "$err" "cell: --gateway needs the key in AI_GATEWAY_TOKEN"
   agent_cell --row-down 4
@@ -275,10 +275,10 @@ test_a_malformed_argument_is_refused() {
     agent_cell --requests "$seconds" 8
     assert_contains "stderr for --requests [$seconds]" "$err" "cell: --requests $seconds is not a positive whole number"
   done
-  for host in gb10-2.example http://gb10-2 ''; do
+  for host in gb10-2 gateway.example https://gateway.example/agent https:// ''; do
     AI_GATEWAY_TOKEN=$gateway_key agent_cell --gateway "$host" 8
     assert_equal "status for gateway [$host]" "$status" 2
-    assert_contains "stderr for gateway [$host]" "$err" "--gateway $host is not a short host name"
+    assert_contains "stderr for gateway [$host]" "$err" "--gateway $host is not http:// or https:// and a host, with no path"
   done
   assert_equal calls "$(calls)" ""
 }
@@ -493,7 +493,7 @@ test_client_refuses_the_rows_own_host_and_the_gateway() {
   assert_client_refused "cell: --client gb10-1 is the row's host; a level runs from another"
   touch "$tmp/gateway-up"
   AI_GATEWAY_TOKEN=$gateway_key run_cell --host gb10-2 --alias vision \
-    --scenario "$repo/bench/vision-capacity.yaml" --cell g --gateway gb10-2 --client framework-2 4
+    --scenario "$repo/bench/vision-capacity.yaml" --cell g --gateway https://gateway.example --client framework-2 4
   assert_client_refused "cell: --client doesn't take --gateway"
   assert_equal calls "$(calls)" ""
 }

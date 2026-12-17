@@ -50,7 +50,7 @@ merge it, then delete this record with a direct commit on ai-hosting's `main`.
   frontier's fallback to the agent row, and the table reads the profiles' measurements on vLLM
   v0.34.0 while the rows run v0.35.0, each validated there by its short level
   (`docs/findings/gateway.md#vllm-v0350`). "What `ai-hosting` holds": the upgrade convention moves
-  the vLLM pin to each release, validated by `hosting gateway smoke` and each row's short level,
+  the vLLM pin to each release, validated by the gateway check and each row's short level,
   and owes full re-measurement without holding the pin (`docs/upgrades.md#the-pin-moves`).
 - architecture · principles/rolling-currency.md, "A held pin": add that a pin is never held for
   want of a measurement, and that the release it was measured on is recorded instead.

@@ -373,11 +373,11 @@ keep the shape the overflow cells ran. Each runs through the gateway with the ro
 
 ```sh
 fnox exec -- env MISE_ENV=bench mise exec -- bench/cell.sh --host gb10-1 --alias agent \
-  --scenario bench/agent-overflow.yaml --cell <cell> --gateway gb10-2 --row-down 4
+  --scenario bench/agent-overflow.yaml --cell <cell> --gateway https://<gateway> --row-down 4
 fnox exec -- env MISE_ENV=bench mise exec -- bench/cell.sh --host gb10-2 --alias vision \
-  --scenario bench/vision-overflow.yaml --cell <cell> --gateway gb10-2 --row-down 32:300
+  --scenario bench/vision-overflow.yaml --cell <cell> --gateway https://<gateway> --row-down 32:300
 fnox exec -- env MISE_ENV=bench mise exec -- bench/cell.sh --host framework-1 --alias audio \
-  --scenario bench/audio-overflow.yaml --cell <cell> --gateway gb10-2 --row-down 48:300
+  --scenario bench/audio-overflow.yaml --cell <cell> --gateway https://<gateway> --row-down 48:300
 ```
 
 Run by hand, the rate scenario takes its rate from the environment,
@@ -394,7 +394,7 @@ environment:
 ```sh
 MISE_ENV=bench mise exec -- bench/cell.sh --host <host> --alias <alias> --scenario <file> \
   --cell <cell> [--output <dir>] [--seconds <n>] [--requests <n>] \
-  [--gateway <host> [--row-down]] [--client <host>] <level>[:<rows>]...
+  [--gateway <url> [--row-down]] [--client <host>] <level>[:<rows>]...
 ```
 
 The host goes by its short name, and the alias names the row in the class profiles, which give its
@@ -412,8 +412,8 @@ longer levels hold their load as long ([the standing layout
 cell](../docs/findings/vision.md#layout)). `--requests <n>` sets each level's request count the same
 way, in place of the scenario's `max_requests`.
 
-`--gateway <host>` sends the load through the gateway on that host instead of to the row: to
-`http://<host>:3000/<alias>`, with the key in the environment's `AI_GATEWAY_TOKEN`, which the
+`--gateway <url>` sends the load through the gateway at that base URL, with no path, instead of to
+the row: to `<url>/<alias>`, with the key in the environment's `AI_GATEWAY_TOKEN`, which the
 runner hands GuideLLM through its environment, never on a command line. Before the first level it
 asks the gateway's `/<alias>/v1/models` with the key and refuses unless it answers, so GuideLLM's
 own health check, which asks `/health` under the target, a path no route serves, is turned off.
@@ -422,7 +422,7 @@ key from its `fnox.toml`, ai-hosting's own bulk key with `fnox exec --`:
 
 ```sh
 fnox exec -- env MISE_ENV=bench mise exec -- bench/cell.sh --host gb10-2 --alias vision \
-  --scenario bench/vision-dense.yaml --cell <cell> --gateway gb10-2 32:280
+  --scenario bench/vision-dense.yaml --cell <cell> --gateway https://<gateway> 32:280
 ```
 
 `--row-down` runs a cell with the row stopped, for an [overflow cell](../docs/findings/gateway.md):

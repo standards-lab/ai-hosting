@@ -65,10 +65,10 @@ and
 
 - **Kind:** deprecation.
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, the image pinned in
-  [`compose/torii/Dockerfile`](../compose/torii/Dockerfile) (v1.8.1).
+  [`gateway/Dockerfile`](../gateway/Dockerfile) (v1.8.1).
 - **Relies on:** the gateway's alias routes, `/<alias>/v1` on the `consumer` port, each with an
   inline `ai` backend
-  ([`compose/torii/config.template.yaml`](../compose/torii/config.template.yaml);
+  ([`gateway/config.template.yaml`](../gateway/config.template.yaml);
   [the gateway document](gateway.md#route-ai-not-the-llm-section)). The spike's task `routing`
   trialled the `llm` section and shipped it, then realigned on route `ai`, the form agentgateway's
   docs recommend for path-based routing (routing.md, "Realignment on route `ai`"). The entry
@@ -131,7 +131,7 @@ and
 - **Dependency:** agentgateway, `agentgateway/agentgateway`, as above.
 - **Wants:** the `llm` section serving each alias at its own base URL on one port, through several
   path prefixes or a model list per prefix, so that the gateway could serve its
-  `http://gb10-2:3000/<alias>/v1` base URLs from `llm` rather than from route `ai`. This is the
+  `https://<gateway>/<alias>/v1` base URLs from `llm` rather than from route `ai`. This is the
   migration trigger: the gateway stays on route `ai`, the documented form for path-based routing,
   until `llm` can express the same base URLs.
 - **Evidence:** the spike's task `routing` (routing.md, "The trial"), at v1.7.0: `llm.pathPrefix`
@@ -201,7 +201,7 @@ and
   load only by URL, at `/ui/llm/logs` and `/ui/llm/analytics`.
 - **Evidence:** at v1.8.1 the sidebar shows its LLM pages only when `hasLlm`, which reads
   `config.llm` from the UI's `/api/runtime` (`sections?.llm ?? true`, `ui/src/components/Shell.tsx`,
-  79), true only when the config has an `llm` section; Torii's answers `"llm":false`. v1.7.0 read
+  79), true only when the config has an `llm` section; the template has none, so it answers `"llm":false`. v1.7.0 read
   the same condition from the config itself. The spike's priority walkthrough, step 5, found no link
   and loaded both pages by URL (priority.md, "Results" under "Slice 4 · walkthrough").
 - **Upstream:** agentgateway#3860 reports the same symptom in Kubernetes mode (the pages reachable
@@ -216,7 +216,7 @@ and
 - **Parity:** a release whose sidebar links Logs and Analytics on a config with a request log and
   no `llm` section.
 - **Action:** on that release, drop the by-URL note from the gateway document
-  ([`gateway.md`](gateway.md#the-ui-and-grafana)).
+  ([`gateway.md`](gateway.md#the-ui)).
 - **State:** watching.
 - **Last checked:** 2026-12-07T16:28Z, `mise run watch`: at v1.8.1 the condition is written
   differently and means the same, so the watched line now reads the new text.
@@ -232,7 +232,7 @@ and
   `duration`, `restoreHealth`, `consecutiveFailures`, and `healthThreshold` (`schema/config.md`);
   none bounds the growth.
 - **Evidence:** the row and Azure health policies in
-  [`compose/torii/config.template.yaml`](../compose/torii/config.template.yaml)
+  [`gateway/config.template.yaml`](../gateway/config.template.yaml)
   (`&row-health`, `&azure-policies`); the spike's finding, priority.md, "Benchmark C-agent
   (behavior 9)": a row under saturation is evicted again and again, so after a long outage or a
   long overload it can stay out for minutes after it is back, sending its alias to Azure.
@@ -240,7 +240,7 @@ and
   (#1912, merged: an ejection is counted only when a new window starts), and no issue asking for a
   bound.
 - **Action:** if a release bounds it, set the bound on every row and Azure provider; until then, a
-  config reload, or `hosting gateway down` then `up`, is how a row is returned at once, and
+  config reload, or a restart of the gateway, is how a row is returned at once, and
   [`gateway.md`](gateway.md#eviction-and-overflow-under-load) records the gap.
 - **State:** watching.
 - **Last checked:** 2026-12-07T16:28Z, `mise run watch`: the entry listed, with no line to read;

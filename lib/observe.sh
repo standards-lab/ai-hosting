@@ -32,15 +32,14 @@ hosting_observe_inspect() {
 
 # Prints the flag for a running container that is stranded, with the command that recovers it,
 # and fails, printing nothing, for one that isn't: hosting_observe_stranded <name> <address>
-# <published> <networks> [reattach], the first four as hosting_observe_inspect gives them. The last
-# is the command that reattaches a container on no network, by default docker's, to the bridge. A
-# container is stranded on no network, or on one while publishing no port.
+# <published> <networks>, as hosting_observe_inspect gives them. A container is stranded on no
+# network, or on one while publishing no port.
 hosting_observe_stranded() {
-  local bound=$2 reattach=${5:-docker network connect bridge $1}
+  local bound=$2
   [[ $2 != - ]] || bound="its address"
   if (($4 == 0)); then
     echo "$1 is stranded: it is on no network, so $bound is published nowhere;" \
-      "$reattach reattaches it"
+      "docker network connect bridge $1 reattaches it"
   elif (($3 == 0)); then
     echo "$1 is stranded: its start couldn't bind $bound, so it publishes no port;" \
       "docker restart $1 binds it, once the host holds the address"

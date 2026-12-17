@@ -1,4 +1,4 @@
-# Torii's config template, which lib/gateway.sh renders into config.yaml.
+# The gateway's config template, which lib/gateway.sh renders into config.yaml.
 # See docs/gateway.md
 config:
   adminAddr: localhost:15000
@@ -51,9 +51,9 @@ ui:
   policies:
     basicAuth:
       mode: strict
-      realm: Torii
+      realm: agentgateway
       htpasswd:
-        file: /run/torii-ui/htpasswd
+        file: /run/agentgateway-ui/htpasswd
 
 routes:
 - name: agent

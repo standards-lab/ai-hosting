@@ -8,7 +8,7 @@
 # max_requests. The row is the alias's in the class profiles, its port and tokenizer read from
 # there. Before the first level it refuses a row whose /metrics reads vllm:mm_cache_queries_total or
 # vllm:prefix_cache_queries_total above 0: restart the row first. --gateway sends the load through
-# the gateway on that host instead, with the key in AI_GATEWAY_TOKEN, and --row-down runs it with
+# the gateway at that base URL instead, with the key in AI_GATEWAY_TOKEN, and --row-down runs it with
 # the row stopped, refusing a row whose /metrics answers. --client runs each level from a throwaway
 # container of the pinned GuideLLM on that host instead, over its direct path to the row, copying
 # each level's inputs there and its result JSON back, and removing the container, the inputs, and an
@@ -16,7 +16,7 @@
 # fails.
 #
 #   bench/cell.sh --host <host> --alias <alias> --scenario <file> --cell <cell> [--output <dir>]
-#     [--seconds <n>] [--requests <n>] [--gateway <host> [--row-down]] [--client <host>]
+#     [--seconds <n>] [--requests <n>] [--gateway <url> [--row-down]] [--client <host>]
 #     <level>[:<rows>]...
 #
 # See bench/README.md.
@@ -27,7 +27,7 @@ source "$root/lib/profile.sh"
 
 usage() {
   echo "cell: $1" >&2
-  echo "usage: bench/cell.sh --host <host> --alias <alias> --scenario <file> --cell <cell> [--output <dir>] [--seconds <n>] [--requests <n>] [--gateway <host> [--row-down]] [--client <host>] <level>[:<rows>]..." >&2
+  echo "usage: bench/cell.sh --host <host> --alias <alias> --scenario <file> --cell <cell> [--output <dir>] [--seconds <n>] [--requests <n>] [--gateway <url> [--row-down]] [--client <host>] <level>[:<rows>]..." >&2
   exit 2
 }
 
@@ -37,7 +37,6 @@ refuse() {
 }
 
 output=$root/.state/bench
-gateway_port=3000
 row_down=0
 levels=()
 while (($#)); do
@@ -78,8 +77,8 @@ done
 [[ -n $output ]] || usage "--output is empty"
 [[ ! -v seconds || $seconds =~ ^[1-9][0-9]*$ ]] || usage "--seconds $seconds is not a positive whole number"
 [[ ! -v requests || $requests =~ ^[1-9][0-9]*$ ]] || usage "--requests $requests is not a positive whole number"
-[[ ! -v gateway || $gateway =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] ||
-  usage "--gateway $gateway is not a short host name"
+[[ ! -v gateway || $gateway =~ ^https?://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]] ||
+  usage "--gateway $gateway is not http:// or https:// and a host, with no path"
 ((!row_down)) || [[ -v gateway ]] || usage "--row-down needs --gateway"
 if [[ -v client ]]; then
   [[ $client =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || usage "--client $client is not a short host name"
@@ -240,7 +239,7 @@ fi
 target=$row
 backend=kind=openai_http,model=$alias
 if [[ -v gateway ]]; then
-  target=http://$gateway:$gateway_port/$alias
+  target=$gateway/$alias
   printf 'Authorization: Bearer %s\n' "$AI_GATEWAY_TOKEN" |
     curl --silent --fail --max-time 5 --output /dev/null --header @- "$target/v1/models" ||
     refuse "$target/v1/models doesn't answer the key in AI_GATEWAY_TOKEN"

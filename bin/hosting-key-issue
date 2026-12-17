@@ -9,7 +9,7 @@
 # already holds, and a rotate for a consumer the list doesn't hold or under a variable the fnox.toml
 # doesn't hold; then generates a 256-bit key, writes it with fnox, by stdin, into the repository's
 # fnox.toml as the variable, encrypted to that file's own age recipients, and writes only its
-# SHA-256 hash, class, and aliases into compose/torii/keys.toml (hosting_key_issue in lib/key.sh).
+# SHA-256 hash, class, and aliases into gateway/keys.toml (hosting_key_issue in lib/key.sh).
 # Runs on any host, the architect's laptop among them. Prints no key, and commits nothing. See
 # docs/gateway.md.
 set -euo pipefail
@@ -55,4 +55,4 @@ fi
 
 hosting_key_issue "${arguments[@]}" "$variable" "$aliases"
 echo "issued ${arguments[0]} its ${arguments[1]} key in ${arguments[2]}/fnox.toml as $variable and" \
-  "its hash in $HOSTING_GATEWAY/keys.toml; commit both, then hosting gateway render on gb10-2"
+  "its hash in $HOSTING_GATEWAY/keys.toml; commit both, then deploy the gateway's config"

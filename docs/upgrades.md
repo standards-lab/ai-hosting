@@ -2,7 +2,7 @@
 
 This convention says how ai-hosting evaluates an upgrade to a host's rows: a vLLM release, a row's
 settings, or a replacement model. A survey reads what has moved and gives each item a verdict;
-the pin moves to each release a survey takes, validated by the gateway's smoke and each row's
+the pin moves to each release a survey takes, validated by the gateway check and each row's
 short level; a measure takes the items only the host can settle to bench cells; and an adoption
 leaves findings cells and a moved `measured_vllm`. A pin is never held for want of a measurement:
 the release each row was measured on is recorded instead. The `hosting-upgrades` skill runs the
@@ -36,7 +36,7 @@ the host or in a committed document. It runs:
 
 A survey reads the host's probe (pending updates, failed units, the system's other debt, and the
 running rows), `mise run currency` (the vLLM release, image tags, and digests), `mise run watch`
-(each entry's upstream), each row's flags, and on the gateway's host the gateway's config, against
+(each entry's upstream), each row's flags, and the gateway's config, against
 vLLM's release notes since the row's `measured_vllm`, as the configuration review in "The pin moves"
 reads them, model candidates for each alias the host serves, gated by the policy, and the state of
 model security: NIST CAISSI's and UK AISI's publications, and the methods and standards for
@@ -96,13 +96,13 @@ The update is validated, in this order, by:
   level with no failed request. From the laptop, on the branch, against each row restarted by the
   update: `MISE_ENV=bench mise exec -- bench/short.sh --host <host> --alias <alias> --cell <cell>`
   ([bench/README.md](../bench/README.md#the-short-level));
-- **the smoke**, `hosting gateway smoke`, on gb10-2: the gateway's status, each alias's `/models`,
-  one minimal request per alias under the bulk key, those requests in the request log, and the
-  stats scrape ([the smoke](gateway.md#operating-the-stack-on-gb10-2)).
+- **the gateway check**, through the gateway wherever it is deployed: each alias's `/models`, one
+  minimal request per alias under the bulk key, those requests in the request log, and the stats
+  scrape ([the gateway check](gateway.md#deploying-the-config)).
 
 The levels run first, each row fresh from the update: the cell runner refuses a row whose prefix
 cache has been queried since its restart ([the cell runner](../bench/README.md#the-cell-runner)),
-and the smoke's requests query it. A level re-run after the smoke or another level restarts its
+and the gateway check's requests query it. A level re-run after that check or another level restarts its
 row first, with `docker restart <container>` on the host. A level runs only from a client whose
 `tailscale ping` to the host answers direct, never over a relay
 ([running a cell](../bench/README.md#running-a-cell)); off the hosts' LAN, the laptop runs each
@@ -124,7 +124,7 @@ or a gateway change of its own, and a removed option a row uses holds the pin, a
 A short level that holds prints the `hosting profile set` that moves the row's `validated_vllm` to
 the pin, which the branch commits; its `measured_vllm` stays.
 
-When the smoke and every short level hold, the pull request merges, and each host's clone returns
+When the gateway check and every short level hold, the pull request merges, and each host's clone returns
 to the default branch on the new pin. A failure reverts every host that took the branch to the
 previous pin with the second command, and the pull request doesn't merge. Since `hosting engine
 update` deletes the image it replaced, the revert pulls the previous pin's image again, about 8
@@ -229,8 +229,8 @@ candidate screen compare the change or candidate against the row as it stands.
    the vLLM release and the bench's GuideLLM among them.
 2. **`measured_vllm`**, which moves to the release a row's cells ran on, once that row's
    measurements behind its reasons have run there. `hosting profile stale` then drops the row.
-3. **The pin**, `VLLM_RELEASE` in `lib/vllm.env`, moved by a pull request citing the smoke and
-   each row's short level on its host, as "The pin moves" says, with no hold for a row's
+3. **The pin**, `VLLM_RELEASE` in `lib/vllm.env`, moved by a pull request citing the gateway check
+   and each row's short level on its host, as "The pin moves" says, with no hold for a row's
    re-measurement.
 4. **The watch register**: an entry a release clears moves to its next state, and is deleted
    once the project has acted on it ([watch.md](watch.md)).

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests for the hosting key group (bin/hosting-key-*, lib/key.sh), run on a copy of the clone's
-# compose project and a temporary consumer repository, with fnox stubbed to log its arguments and
+# Tests for the hosting key group (bin/hosting-key-*, lib/key.sh), run on a copy of the
+# gateway's directory and a temporary consumer repository, with fnox stubbed to log its arguments and
 # keep what it reads on stdin: issue writes the hash of the key fnox received, with its class and
 # aliases, under the variable given, and the key reaches no fnox argument, output, or file but
 # fnox's stdin; each refusal comes before any effect; rotate replaces the hash and keeps the
@@ -11,12 +11,12 @@ source "$(dirname "$0")/lib.sh"
 # shellcheck source=lib/hosting.sh
 source "$repo/lib/hosting.sh"
 
-# Readies a copy of the compose project with an empty key list and a consumer repository, consumer,
+# Readies a copy of the gateway's directory with an empty key list and a consumer repository, consumer,
 # an age provider and no AI_GATEWAY_TOKEN, with fnox stubbed to keep its stdin in fnox-stdin.
 ready() {
-  cp -R "$repo/compose.yml" "$repo/compose" "$clone/"
-  keys=$clone/compose/torii/keys.toml
-  grep '^#' "$repo/compose/torii/keys.toml" >"$keys"
+  cp -R "$repo/gateway" "$clone/"
+  keys=$clone/gateway/keys.toml
+  grep '^#' "$repo/gateway/keys.toml" >"$keys"
   consumer=$tmp/consumer
   mkdir -p "$consumer"
   cat >"$consumer/fnox.toml" <<'EOF'
@@ -114,11 +114,11 @@ test_rotate_gives_no_description_when_the_variable_has_one() {
 test_issue_writes_the_variable_given_and_no_other() {
   ready
   hold AI_GATEWAY_TOKEN
-  run_hosting key issue mikoshi interactive "$consumer" --aliases agent --variable TORII_KEY
+  run_hosting key issue mikoshi interactive "$consumer" --aliases agent --variable MODEL_GATEWAY_KEY
   assert_equal status "$status" 0
   assert_contains "fnox call" "$(calls)" "fnox -c $consumer/fnox.toml set --provider age "
-  assert_equal "fnox call's variable" "$(calls | awk '{ print $NF }')" TORII_KEY
-  assert_contains stdout "$out" "$consumer/fnox.toml as TORII_KEY"
+  assert_equal "fnox call's variable" "$(calls | awk '{ print $NF }')" MODEL_GATEWAY_KEY
+  assert_contains stdout "$out" "$consumer/fnox.toml as MODEL_GATEWAY_KEY"
 }
 
 test_issue_refuses_a_name_no_environment_variable_has_before_any_effect() {
@@ -334,7 +334,7 @@ test_the_render_carries_an_issued_key_hash_and_aliases() {
   run_hosting key issue mikoshi interactive "$consumer" --variable AI_GATEWAY_TOKEN \
     --aliases agent,embedding
   key=$(received)
-  local HOSTING_GATEWAY=$clone/compose/torii
+  local HOSTING_GATEWAY=$clone/gateway
   local HOSTING_PROFILES=$repo/tests/gateway/classes
   run hosting_gateway_render
   assert_equal status "$status" 0

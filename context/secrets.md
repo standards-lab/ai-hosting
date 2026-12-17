@@ -11,15 +11,13 @@ secrets and recipients. What follows is ai-hosting's own.
 - `AI_GATEWAY_TOKEN` is ai-hosting's own gateway key, consumer `ai-hosting` in the bulk class,
   issued by `hosting key issue` for the bulk class's checks and upgrade measures
   ([gateway document](../docs/gateway.md#keys)).
-- `GATEWAY_UI_PASSWORD` is the password of Torii's UI, and `GRAFANA_ADMIN_PASSWORD` is Grafana's. The
-  user of each is `admin`. The gateway document gives [the commands to read, set, and change
-  one](../docs/gateway.md#reading-setting-and-changing-the-passwords).
-- Three verbs call fnox, and the suite has no `secrets` group:
-  - `hosting gateway up` reads the Foundry key and account and the two passwords from ai-hosting's
-    `fnox.toml`. The [gateway document](../docs/gateway.md#secrets-and-postgres) says how each
-    reaches Grafana or Torii, the workspace's agentgateway deployment, with no secret in the
-    rendered config.
-  - `hosting gateway smoke` reads `AI_GATEWAY_TOKEN` from the same file.
+- `GATEWAY_UI_PASSWORD` is the password of the gateway's UI, whose user is `admin`, where no other
+  sign-in replaces it.
+- The gateway's deployment reads the Foundry key and account and the UI's password with
+  `hosting_gateway_secret`, and its check reads `AI_GATEWAY_TOKEN`. The [gateway
+  document](../docs/gateway.md#secrets-and-postgres) says how each reaches the gateway, with no
+  secret in the rendered config.
+- One verb calls fnox, and the suite has no `secrets` group:
   - `hosting key issue` writes an issued key into the consumer repository's own `fnox.toml`, under
     the variable its `--variable` names. ai-hosting commits only the key's SHA-256, class, and
     aliases ([gateway document](../docs/gateway.md#keys)).

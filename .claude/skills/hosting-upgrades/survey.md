@@ -34,7 +34,7 @@ model are never take: each is
 [what a measure takes](../../../docs/upgrades.md#what-triggers-a-measure). An engine release and a
 republished image digest are take unless [the pin's rule](../../../docs/upgrades.md#the-pin-moves)
 holds them, and never wait on a measurement. A take names its rollback; one with none is hold. An
-engine release's or image digest's take also names its validation: `hosting gateway smoke`, each
+engine release's or image digest's take also names its validation: the gateway check, each
 row's short level through `bench/short.sh`, and the configuration review item 4 reads.
 
 1. **The host's debt**, from the probe: each pending package and firmware update, with the
@@ -86,7 +86,7 @@ row's short level through `bench/short.sh`, and the configuration review item 4 
 4. **The rows' settings.** For each row the host serves, read every release after the row's
    `measured_vllm` through the latest as
    [the configuration review](../../../docs/upgrades.md#the-pin-moves) reads them, for the row's
-   flags and, on the gateway's host, the gateway's config. Run `bin/hosting profile stale`: a
+   flags and the gateway's config. Run `bin/hosting profile stale`: a
    listed row is due re-measurement on the pin, which is verify
    ([the convention](../../../docs/upgrades.md#what-triggers-a-measure)) and never holds the
    engine. A finding a row's reason leaves owed, or a value a watch entry's parity frees, is verify
